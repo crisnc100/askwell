@@ -551,12 +551,14 @@
   max-width: 68ch;
   font-size: 1.0625rem;
 }
-.how-ledger {
+.how-ledger,
+.data-ledger {
   width: 100%;
   max-width: 1100px;
   border-collapse: collapse;
 }
-.how-ledger th {
+.how-ledger th,
+.data-ledger th {
   padding: 0 24px 8px 0;
   border-bottom: 2px solid var(--red);
   text-align: left;
@@ -566,7 +568,8 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
-.how-ledger td {
+.how-ledger td,
+.data-ledger td {
   width: 50%;
   padding: 10px 24px 10px 0;
   border-bottom: 1px solid var(--red);
@@ -575,12 +578,21 @@
   line-height: 1.45;
 }
 .how-ledger th + th,
-.how-ledger td + td {
+.data-ledger th + th,
+.how-ledger td + td,
+.data-ledger td + td {
   padding-left: 24px;
   border-left: 1px solid var(--red);
 }
-.how-ledger td + td {
+.how-ledger td + td,
+.data-ledger td + td {
   font-weight: 650;
+}
+
+.data-proof {
+  margin: 20px 0 0;
+  max-width: 68ch;
+  font-size: 1.0625rem;
 }
 
 .own {
@@ -662,11 +674,14 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 2px;
   }
-  .how-ledger td {
+  .how-ledger td,
+  .data-ledger td {
     font-size: 1rem;
   }
   .how-ledger th + th,
-  .how-ledger td + td {
+  .data-ledger th + th,
+  .how-ledger td + td,
+  .data-ledger td + td {
     padding-left: 14px;
   }
   .how,

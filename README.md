@@ -153,7 +153,8 @@ What stays private:
 - **The workspace link.** Its id is a random 128-bit code after the `#`, a part of the
   link browsers never send to a server. The pages send it in a request header instead,
   so it never appears in a URL the server sees or logs. File names travel the same way.
-- **Your address.** It is not stored. A keyed hash of it counts your workspaces.
+- **Your address.** Only a keyed hash of it is written to disk, to count your workspaces.
+  The address itself is kept in memory to apply the hourly limits.
 - **Your files.** They expire after 7 days without use and are deleted the next time
   `uv run askwell sweep` runs (run it from cron, for example once an hour) or the
   workspace is opened. "Delete my data" removes them at once.

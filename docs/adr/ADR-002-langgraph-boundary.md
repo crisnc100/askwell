@@ -14,6 +14,10 @@ LangGraph is the orchestration layer and nothing else: a fixed graph with typed 
 The only LLM call is `interpret`. `present` is deterministic (columns, rows, formatted
 SQL); no result rows are ever sent to OpenRouter. No node gives the model tools.
 
+*Amended 2026-12-03:* the default model is now called directly on the Anthropic API
+([ADR-004](ADR-004-model-choice.md), Amendment 3); OpenRouter is used only when another
+model is configured. Either way, no result rows are sent to the model.
+
 ## Prediction (pre-registered)
 1. The graph module stays under 150 lines, and replacing it with a plain Python loop
    would change no eval number (the graph adds no behaviour of its own).
