@@ -17,7 +17,7 @@ Askwell answers plain-English questions about a database and shows the SQL behin
 
 ## Positioning
 
-The AI never sees your data and never writes SQL. The model only fills in a small typed form (an *intent*) from the table and column names, each column's type and short description, and the allowed labels of category columns. Hidden columns are never shown. Plain code checks that form against a list of what the database may expose, then writes the SQL itself and runs it read-only. Result rows never go to the model. When the question can't be expressed safely, Askwell says so instead of guessing.
+The AI never sees your rows and never writes SQL. The model only fills in a small typed form (an *intent*) from the question and a description of the tables: table and column names and their other names (aliases), each column's type and short description, how the tables link, today's date and time zone, and the allowed labels of category columns (always for the demo database; for uploads, only the columns where the person ticks “Share these values with the model”). On its one retry it also gets its previous answer and the check's reasons. Hidden columns are never shown. Plain code checks that form against a list of what the database may expose, then writes the SQL itself and runs it read-only. Result rows never go to the model. When the question can't be expressed safely, Askwell says so instead of guessing.
 
 ## Operating Context
 

@@ -15,7 +15,7 @@ from datetime import datetime
 from typing import Any
 
 from askwell.core.features import ALL, Features
-from askwell.core.registry import FieldDef, Registry, enabled_links
+from askwell.core.registry import FieldDef, Registry, enabled_links, link_shown
 from askwell.core.validate import Issue
 from askwell.llm.types import ChatMessage
 
@@ -338,12 +338,7 @@ def _render(
             lines.append(_field_line(name, fdef, max_values, desc_len))
     # A relationship whose key field is hidden is left out: listing it would name the
     # hidden field. (The validator still uses it for joins.)
-    shown = [
-        rel
-        for rel in registry.relationships
-        if not registry.entities[rel.from_entity].fields[rel.from_field].hidden
-        and not registry.entities[rel.to_entity].fields[rel.to_field].hidden
-    ]
+    shown = [rel for rel in registry.relationships if link_shown(registry, rel)]
     if shown:
         lines += ["", "Relationships (many-to-one; joins follow them):"]
         for rel in shown:

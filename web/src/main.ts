@@ -203,6 +203,7 @@ async function preparePage(main: HTMLElement): Promise<void> {
       ".",
     ),
     h("p", { class: "privacy" }, PRIVACY),
+    dataAndAi(),
   );
   if (status) {
     append(main, h("button", { attrs: { type: "button" }, on: { click: () => go(stepFor(status as Status)) } }, "Back to your workspace"));
@@ -237,6 +238,54 @@ async function preparePage(main: HTMLElement): Promise<void> {
     option.selected = zone === DEFAULT_TIME_ZONE;
     select.appendChild(option);
   }
+}
+
+// The same words as the "Your data and the AI" section of the front page (web/index.html);
+// web/e2e/data-and-ai.spec.ts fails if the two drift apart.
+function dataAndAi(): HTMLElement {
+  const rows: [string, string][] = [
+    [
+      "Your question. Anything you type, there or in a description, is sent as written.",
+      "Your rows, samples of them, or statistics about them.",
+    ],
+    [
+      "Table and column names. They come from your file names and column headers.",
+      "The rows of an answer. Plain code runs the query and hands them to you, not the AI.",
+    ],
+    [
+      "Each column's type, the descriptions you wrote, how the tables link, and today's date and time zone.",
+      "Columns you hide.",
+    ],
+    [
+      "A column's list of values (an invoice's statuses, say), only if you tick “Share these values with the model”. The demo database always shares the values of its category columns.",
+      "Your files. They stay on the Askwell server.",
+    ],
+  ];
+  return h(
+    "section",
+    { class: "data", attrs: { id: "data", "aria-labelledby": "data-title" } },
+    h("h2", { attrs: { id: "data-title" } }, "Your data and the AI"),
+    h(
+      "p",
+      {},
+      "Askwell works out what you mean from the names and descriptions of your tables and columns, and each column's type. That is all it needs, so your rows never go to the AI, whichever model is used.",
+    ),
+    h(
+      "table",
+      {},
+      h("thead", {}, h("tr", {}, h("th", { attrs: { scope: "col" } }, "What goes to the AI"), h("th", { attrs: { scope: "col" } }, "What never goes"))),
+      h("tbody", {}, ...rows.map(([goes, never]) => h("tr", {}, h("td", {}, goes), h("td", {}, never)))),
+    ),
+    h(
+      "p",
+      { class: "data-proof" },
+      "Check it yourself. In Try your data, the Confirm step's preview shows word for word what goes to the AI with your question, plus one fixed line asking for the answer's format. If the check turns down the AI's first answer, a retry sends that answer back with the check's reasons. Plain code writes the query, never the AI, and you can ",
+      h("a", { attrs: { href: "https://github.com/crisnc100/askwell" } }, "read that code"),
+      ". Rows sent to the AI: ",
+      h("strong", {}, "0"),
+      ".",
+    ),
+  );
 }
 
 function exampleTable(columns: string[], rows: string[][]): HTMLElement {

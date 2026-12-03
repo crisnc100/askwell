@@ -153,7 +153,8 @@ What stays private:
 - **The workspace link.** Its id is a random 128-bit code after the `#`, a part of the
   link browsers never send to a server. The pages send it in a request header instead,
   so it never appears in a URL the server sees or logs. File names travel the same way.
-- **Your address.** It is not stored. A keyed hash of it counts your workspaces.
+- **Your address.** Only a keyed hash of it is written to disk, to count your workspaces.
+  The address itself is kept in memory to apply the hourly limits.
 - **Your files.** They expire after 7 days without use and are deleted the next time
   `uv run askwell sweep` runs (run it from cron, for example once an hour) or the
   workspace is opened. "Delete my data" removes them at once.
@@ -233,7 +234,8 @@ A registry describes one database. For each *entity* (a table or view) it lists
 
 The registry also lists *relationships*: which field on the "many" side points at which
 key on the "one" side. A registry marked `draft: true` is refused unless the caller
-allows drafts. `registries/fieldservice.yaml` is the curated registry for the demo
+allows drafts. A relationship with a hidden field at either end is never named to the
+model, in the prompt or in the check's retry messages. `registries/fieldservice.yaml` is the curated registry for the demo
 database.
 
 To draft a registry for another database:
