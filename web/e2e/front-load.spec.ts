@@ -122,7 +122,7 @@ test("the three numbers sit in the carbon, inside the first 1440x900 view", asyn
 test("the method says what the AI is shown beyond names", async ({ page }) => {
   await open(page);
   await expect(page.locator(".how-ledger tbody td:nth-child(1)")).toContainText([
-    "Works only from what it is shown: table and column names, each column's type and short description, and category labels.",
+    "Works only from what it is shown: your question and a description of your tables, listed in full below.",
   ]);
   await expect(page.locator(".how-ledger")).not.toContainText("Works only from the table and column names it is shown.");
 });
