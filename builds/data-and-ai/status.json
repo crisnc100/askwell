@@ -1,0 +1,4 @@
+{
+  "x1": {"status": "deferred", "reason": "Only with link_roles on (off in the deployed settings): with one of two links hidden, the retry hint for the remaining visible link is suppressed. Retry still gets the ambiguity error; no hidden name leaks.", "fix": "Suppress the hint only when no visible names remain; test one visible plus one hidden link."},
+  "x2": {"status": "deferred", "reason": "Copy precision: the built-in demo's reference date is pinned (2026-06-30), so 'today's date' is true only for uploaded workspaces. One-word follow-up.", "fix": "Say 'the reference date and time zone' in web/index.html:155 and web/src/main.ts:256."}
+}
