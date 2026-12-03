@@ -38,6 +38,7 @@ from askwell.core.registry import (
     Registry,
     Relationship,
     enabled_links,
+    link_shown,
 )
 
 MAX_HOPS = 3
@@ -503,6 +504,16 @@ class _Validator:
             if rel.to_entity == entity_slug and rel.from_entity != entity_slug
         ]
 
+    def _shown_link_names(self, entity_slug: str) -> list[str]:
+        """The names of the links into `entity_slug` that the model may see."""
+        return sorted(
+            {
+                rel.from_field
+                for _, rel in self._links_into(entity_slug)
+                if link_shown(self.registry, rel)
+            }
+        )
+
     def _linked_path(self, entity_slug: str, link: str, location: str) -> tuple[_Edge, ...] | None:
         """The path to `entity_slug` that enters it through the link named `link`: the
         many-to-one relationship whose column is `link`, reached by the one shortest
@@ -521,7 +532,7 @@ class _Validator:
             if info is not None and info.count == 1 and info.hops < MAX_HOPS:
                 found.append((*info.path, edge))
         if len(found) != 1:
-            names = sorted({rel.from_field for _, rel in self._links_into(entity_slug)})
+            names = self._shown_link_names(entity_slug)
             self.fail(
                 "unknown_link",
                 location,
@@ -535,7 +546,7 @@ class _Validator:
         """For an ambiguous path, the links that can name one, when links can be named."""
         if "link_roles" not in self.features:
             return ""
-        names = sorted({rel.from_field for _, rel in self._links_into(entity_slug)})
+        names = self._shown_link_names(entity_slug)
         if len(names) < 2:
             return ""
         examples = ", ".join(f"{entity_slug}@{name}.{field_name}" for name in names)
@@ -955,8 +966,9 @@ class _Validator:
             direct = [rel for rel in direct if rel.from_field == link.lower()]
         if len(direct) > 1:
             message = f"{child} points at {self.base} more than one way"
-            if "link_roles" in self.features:
-                forms = ", ".join(f"{child}@{rel.from_field}" for rel in direct)
+            shown = [rel for rel in direct if link_shown(self.registry, rel)]
+            if "link_roles" in self.features and shown:
+                forms = ", ".join(f"{child}@{rel.from_field}" for rel in shown)
                 message += f"; name the link: {forms}"
             self.fail("ambiguous_path", f"{loc}.has", message)
             return None

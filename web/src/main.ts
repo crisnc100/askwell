@@ -279,7 +279,7 @@ function dataAndAi(): HTMLElement {
     h(
       "p",
       { class: "data-proof" },
-      "Check it yourself. In Try your data, the Confirm step's preview shows word for word what goes to the AI with your question, plus one fixed line asking for the answer's format. Plain code writes the query, never the AI, and you can ",
+      "Check it yourself. In Try your data, the Confirm step's preview shows word for word what goes to the AI with your question, plus one fixed line asking for the answer's format. If the check turns down the AI's first answer, a retry sends that answer back with the check's reasons. Plain code writes the query, never the AI, and you can ",
       h("a", { attrs: { href: "https://github.com/crisnc100/askwell" } }, "read that code"),
       ". Rows sent to the AI: ",
       h("strong", {}, "0"),

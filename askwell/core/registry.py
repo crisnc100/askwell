@@ -162,6 +162,16 @@ def enabled_links(registry: Registry, features: frozenset[str]) -> Registry:
     return registry.model_copy(update={"relationships": kept})
 
 
+def link_shown(registry: Registry, rel: Relationship) -> bool:
+    """Whether the model may see this link. A link with a hidden column at either end is
+    never named to it, in the prompt or in the check's messages: naming it would name
+    the hidden column."""
+    return not (
+        registry.entities[rel.from_entity].fields[rel.from_field].hidden
+        or registry.entities[rel.to_entity].fields[rel.to_field].hidden
+    )
+
+
 def load_registry(path: Path | str) -> Registry:
     with Path(path).open(encoding="utf-8") as fh:
         data = yaml.safe_load(fh)
