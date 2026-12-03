@@ -234,7 +234,8 @@ A registry describes one database. For each *entity* (a table or view) it lists
 
 The registry also lists *relationships*: which field on the "many" side points at which
 key on the "one" side. A registry marked `draft: true` is refused unless the caller
-allows drafts. `registries/fieldservice.yaml` is the curated registry for the demo
+allows drafts. A relationship with a hidden field at either end is never named to the
+model, in the prompt or in the check's retry messages. `registries/fieldservice.yaml` is the curated registry for the demo
 database.
 
 To draft a registry for another database:

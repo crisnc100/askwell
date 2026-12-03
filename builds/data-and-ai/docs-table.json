@@ -1,0 +1,89 @@
+{
+  "rows": [
+    {
+      "behavior": "Hidden link columns are kept out of the prompt and the validator's retry messages (link_shown)",
+      "files": [
+        "askwell/core/registry.py",
+        "askwell/core/validate.py",
+        "askwell/pipeline/prompt.py"
+      ],
+      "docs": [
+        {
+          "path": "README.md",
+          "claims": [
+            {
+              "claim": "A relationship with a hidden field at either end is never named to the model, in the prompt or in the check's retry messages",
+              "at": "askwell/core/registry.py:165"
+            },
+            {
+              "claim": "prompt lists only shown links",
+              "at": "askwell/pipeline/prompt.py:341"
+            },
+            {
+              "claim": "retry messages list only shown links",
+              "at": "askwell/core/validate.py:513"
+            },
+            {
+              "claim": "ambiguous-path message names only shown links",
+              "at": "askwell/core/validate.py:969"
+            }
+          ]
+        },
+        {
+          "path": "PRODUCT.md",
+          "claims": [
+            {
+              "claim": "Hidden columns are never shown to the model",
+              "at": "askwell/core/registry.py:165"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "behavior": "Front page and Try your data page say what goes to the AI and what never goes; headline says rows",
+      "files": [
+        "web/index.html",
+        "web/src/main.ts",
+        "web/src/front.css"
+      ],
+      "docs": [
+        {
+          "path": "PRODUCT.md",
+          "claims": [
+            {
+              "claim": "Model gets question, names, types, descriptions, links, date and time zone, and category labels (demo always; uploads when ticked)",
+              "at": "web/src/main.ts:262"
+            },
+            {
+              "claim": "Rows never go to the model",
+              "at": "web/src/main.ts:288"
+            }
+          ]
+        },
+        {
+          "path": "README.md",
+          "claims": [
+            {
+              "claim": "Only a keyed hash of the address is written to disk",
+              "at": "askwell/workspace/store.py:411"
+            },
+            {
+              "claim": "Address is kept in memory for hourly limits",
+              "at": "askwell/workspace/limits.py:66"
+            }
+          ]
+        },
+        {
+          "path": "docs/adr/ADR-002-langgraph-boundary.md",
+          "claims": [
+            {
+              "claim": "Default model is Anthropic Haiku 5.5",
+              "at": "askwell/config.py:77"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
