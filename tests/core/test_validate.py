@@ -59,6 +59,17 @@ def test_rule_median_misuse(registry: Registry) -> None:
     ) == ["median_misuse"]
 
 
+def test_rule_per_misuse(registry: Registry) -> None:
+    assert codes(
+        registry,
+        intent_type="summary",
+        entity="invoices",
+        metrics=COUNT,
+        per={"group_by": [{"field": "status"}], "metrics": COUNT},
+        limit=1,
+    ) == ["per_misuse"]
+
+
 # --- one named test per rule ---
 
 

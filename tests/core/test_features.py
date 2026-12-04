@@ -22,6 +22,7 @@ def test_every_feature_is_on_by_default() -> None:
         "has",
         "vs_aggregate",
         "median",
+        "two_step",
     } == FEATURES
 
 
