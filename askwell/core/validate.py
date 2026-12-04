@@ -24,9 +24,12 @@ from askwell.core.intent import (
     DaysBetween,
     FieldExpr,
     FilterGroup,
+    GroupBy,
     HasFilter,
+    Having,
     Intent,
     Metric,
+    PerStage,
     Scalar,
 )
 from askwell.core.registry import (
@@ -91,6 +94,7 @@ ErrorCode = Literal[
     "has_link",
     "vs_aggregate_scope",
     "median_misuse",
+    "per_misuse",
 ]
 
 _ALIAS = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
@@ -214,6 +218,7 @@ class PlanMetric:
     numerator: str | None = None  # ratio only: metric labels
     denominator: str | None = None
     as_percent: bool = False
+    per_field: str | None = None
 
 
 @dataclass(frozen=True)
@@ -232,6 +237,13 @@ class PlanHaving:
     metric: str  # metric label
     op: str
     values: tuple[float, ...]
+
+
+@dataclass(frozen=True)
+class PlanPer:
+    group_by: tuple[PlanGroup, ...]
+    metrics: tuple[PlanMetric, ...]
+    having: tuple[PlanHaving, ...]
 
 
 @dataclass(frozen=True)
@@ -269,6 +281,7 @@ class QueryPlan:
     # row_list: the base entity's key, ordered after the intent's own order_by so rows
     # that tie come back in one order on every engine.
     tiebreak: tuple[ResolvedField, ...] = ()
+    per: PlanPer | None = None
 
 
 @dataclass
@@ -707,6 +720,23 @@ class _Validator:
     def check_shape(self) -> bool:
         intent = self.intent
         loc = "intent_type"
+        if intent.per is not None:
+            if "two_step" not in self.features:
+                self.fail("feature_off", "per", "two-step summaries are switched off")
+                return False
+            if (
+                intent.intent_type != "summary"
+                or intent.group_by
+                or intent.having
+                or intent.order_by
+                or intent.limit is not None
+            ):
+                self.fail(
+                    "per_misuse",
+                    "per",
+                    "per needs a summary without outer grouping, having, order or limit",
+                )
+                return False
         if intent.intent_type == "unanswerable":
             populated = (
                 intent.select
@@ -1250,15 +1280,30 @@ class _Validator:
             out.append(PlanSeries(label, plan_metric, date_field, tuple(own)))
         return out
 
-    def check_metrics(self, group_labels: set[str]) -> list[PlanMetric]:
+    def check_metrics(
+        self,
+        metrics: Sequence[Metric],
+        group_labels: set[str],
+        location: str = "metrics",
+        per: PlanPer | None = None,
+    ) -> list[PlanMetric]:
         """Metric labels must be unique and must not reuse a group_by label: a metric
         labelled like a group would shadow it in HAVING and ORDER BY."""
         out: list[PlanMetric] = []
         labels: set[str] = set()
-        for index, metric in enumerate(self.intent.metrics):
-            loc = f"metrics[{index}]"
+        for index, metric in enumerate(metrics):
+            loc = f"{location}[{index}]"
             rfield: ResolvedField | None = None
-            if metric.agg == "ratio":
+            per_field: str | None = None
+            if per is not None:
+                if not self.check_outer_metric(metric, loc, per):
+                    continue
+                if isinstance(metric.field, str):
+                    per_field = metric.field
+            elif metric.agg == "median" and location == "per.metrics":
+                self.fail("median_misuse", loc, "median cannot be used inside per")
+                continue
+            elif metric.agg == "ratio":
                 if (
                     metric.field is not None
                     or metric.distinct
@@ -1305,7 +1350,8 @@ class _Validator:
                     )
                     continue
             else:
-                label = metric.agg if rfield is None else f"{metric.agg}_{rfield.name}"
+                name = rfield.name if rfield is not None else per_field
+                label = metric.agg if name is None else f"{metric.agg}_{name}"
                 suffix = 2
                 base_label = label
                 while label in labels or label in group_labels:
@@ -1326,11 +1372,46 @@ class _Validator:
                     metric.numerator,
                     metric.denominator,
                     metric.as_percent,
+                    per_field,
                 )
             )
-        return self._check_ratio_refs(out)
+        return self._check_ratio_refs(out, location)
 
-    def _check_ratio_refs(self, metrics: list[PlanMetric]) -> list[PlanMetric]:
+    def check_outer_metric(self, metric: Metric, loc: str, per: PlanPer) -> bool:
+        if metric.agg == "median" and not self.check_median(metric, loc):
+            return False
+        if (
+            metric.distinct
+            or metric.where
+            or metric.numerator is not None
+            or metric.denominator is not None
+            or metric.as_percent
+        ):
+            self.fail("per_misuse", loc, "outer metrics take only agg, field and alias")
+            return False
+        if metric.agg == "count" and metric.field is None:
+            return True
+        if metric.agg not in {"sum", "avg", "min", "max", "median"} or not isinstance(
+            metric.field, str
+        ):
+            self.fail("per_misuse", loc, "count groups or summarize a numeric per metric alias")
+            return False
+        inner = next((m for m in per.metrics if m.label == metric.field), None)
+        if inner is None:
+            self.fail("unknown_metric", f"{loc}.field", f"no per metric labelled {metric.field!r}")
+            return False
+        if _is_temporal(inner):
+            self.fail("aggregate_type", loc, "outer metrics need a numeric per metric")
+            return False
+        return True
+
+    def check_per(self, per: PerStage) -> PlanPer:
+        groups = self.check_group_by(per.group_by, "per.group_by")
+        metrics = self.check_metrics(per.metrics, _group_labels(groups), "per.metrics")
+        having = self.check_having(per.having, metrics, "per.having")
+        return PlanPer(tuple(groups), tuple(metrics), tuple(having))
+
+    def _check_ratio_refs(self, metrics: list[PlanMetric], location: str) -> list[PlanMetric]:
         """Both parts must be other, non-ratio metrics of this intent, so a ratio is
         always one level deep and is computed over the same rows as its parts."""
         plain = {m.label: m for m in metrics if m.agg != "ratio"}
@@ -1342,13 +1423,13 @@ class _Validator:
                 if bad:
                     self.fail(
                         "ratio_ref",
-                        f"metrics.{metric.label}",
+                        f"{location}.{metric.label}",
                         f"{bad[0]!r} is not another non-ratio metric of this intent",
                     )
                     continue
                 if any(plain[r or ""].agg == "median" for r in parts):
                     self.fail(
-                        "median_misuse", f"metrics.{metric.label}", "a ratio cannot use a median"
+                        "median_misuse", f"{location}.{metric.label}", "a ratio cannot use a median"
                     )
                     continue
                 # min or max of a date is a date: dividing it errors on Postgres and
@@ -1357,17 +1438,19 @@ class _Validator:
                 if dated:
                     self.fail(
                         "ratio_ref",
-                        f"metrics.{metric.label}",
+                        f"{location}.{metric.label}",
                         f"{dated[0]!r} is a date, and a ratio's parts must be numeric",
                     )
                     continue
             out.append(metric)
         return out
 
-    def check_group_by(self) -> list[PlanGroup]:
+    def check_group_by(
+        self, groups: Sequence[GroupBy], location: str = "group_by"
+    ) -> list[PlanGroup]:
         out: list[PlanGroup] = []
-        for index, group in enumerate(self.intent.group_by):
-            loc = f"group_by[{index}]"
+        for index, group in enumerate(groups):
+            loc = f"{location}[{index}]"
             resolved = self.resolve(group.field, f"{loc}.field")
             if resolved is None:
                 continue
@@ -1414,11 +1497,13 @@ class _Validator:
         (key,) = self._key_of(rfield.entity, rfield.alias, rfield.is_base, rfield.link)
         return key
 
-    def check_having(self, metrics: list[PlanMetric]) -> list[PlanHaving]:
+    def check_having(
+        self, havings: Sequence[Having], metrics: list[PlanMetric], location: str = "having"
+    ) -> list[PlanHaving]:
         out: list[PlanHaving] = []
         labels = {metric.label for metric in metrics}
-        for index, having in enumerate(self.intent.having):
-            loc = f"having[{index}]"
+        for index, having in enumerate(havings):
+            loc = f"{location}[{index}]"
             if having.metric not in labels:
                 self.fail("unknown_metric", loc, f"no metric labelled {having.metric!r}")
                 continue
@@ -1540,15 +1625,13 @@ class _Validator:
                 selected.append((index, resolved[0]))
         self._check_select_labels(selected)
         select = [rfield for _, rfield in selected]
-        groups = self.check_group_by()
-        group_labels = {g.label for g in groups} | {
-            g.key.label for g in groups if g.key and g.key_shown
-        }
-        metrics = self.check_metrics(group_labels)
+        groups = self.check_group_by(self.intent.group_by)
+        per = self.check_per(self.intent.per) if self.intent.per is not None else None
+        metrics = self.check_metrics(self.intent.metrics, _group_labels(groups), per=per)
         where = self.check_filters()
         where_dates = self.check_date_range(where)
         where = self._with_scopes([*where, *where_dates])
-        having = self.check_having(metrics)
+        having = self.check_having(self.intent.having, metrics)
         order = self.check_order(metrics, groups, select)
         limit = self.check_limit()
         if self.issues:
@@ -1568,6 +1651,7 @@ class _Validator:
             order_by=tuple(order),
             limit=limit,
             tiebreak=self._row_tiebreak(),
+            per=per,
         )
         return ValidationResult(plan=plan)
 
@@ -1600,6 +1684,10 @@ class _Validator:
             series=tuple(series),
         )
         return ValidationResult(plan=plan)
+
+
+def _group_labels(groups: Sequence[PlanGroup]) -> set[str]:
+    return {g.label for g in groups} | {g.key.label for g in groups if g.key and g.key_shown}
 
 
 def _period_predicates(rfield: ResolvedField, period: tuple[datetime, datetime]) -> list[Predicate]:

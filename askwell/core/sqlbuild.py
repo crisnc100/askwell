@@ -8,6 +8,7 @@ period's first day as a DATE on every engine.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from decimal import Decimal
 from typing import Any
 
@@ -752,6 +753,36 @@ def build(plan: QueryPlan, *, peek: bool = False) -> Select[Any]:
     ties with the last one. The caller drops both (`peeks`, `tie_labels`)."""
     if plan.intent_type == "date_series":
         return _build_series(plan)
+    if plan.per is not None:
+        return _build_per(plan)
+    return _build_rows(plan, peek=peek)
+
+
+def _build_per(plan: QueryPlan) -> Select[Any]:
+    assert plan.per is not None
+    inner = replace(
+        plan,
+        intent_type="grouped_summary",
+        metrics=plan.per.metrics,
+        group_by=plan.per.group_by,
+        having=plan.per.having,
+        per=None,
+    )
+    groups = _build_rows(inner, per_stage=True).cte("per")
+    columns: list[ColumnElement[Any]] = []
+    for metric in plan.metrics:
+        if metric.per_field is None:
+            expr = func.count()
+        elif metric.agg == "median":
+            expr = _median(groups, groups.c[metric.per_field], [])
+        else:
+            expr = getattr(func, metric.agg)(groups.c[metric.per_field])
+        columns.append(expr.label(metric.label))
+    stmt = select(*columns)
+    return stmt.select_from(groups) if any(m.agg != "median" for m in plan.metrics) else stmt
+
+
+def _build_rows(plan: QueryPlan, *, peek: bool = False, per_stage: bool = False) -> Select[Any]:
     tables = _Tables(plan)
     source = _source(plan, tables, _required_aliases(plan))
     conditions = _shared_where(tables, plan)
@@ -794,10 +825,18 @@ def build(plan: QueryPlan, *, peek: bool = False) -> Select[Any]:
         stmt = stmt.select_from(source).where(*conditions)
     if group_exprs:
         stmt = stmt.group_by(*group_exprs)
+    if per_stage:
+        stmt = stmt.where(*(expr.is_not(None) for expr in group_exprs))
+        for group in plan.group_by:
+            for rfield in (group.field, group.key):
+                if rfield is not None and rfield.type == "text":
+                    stmt = stmt.where(func.trim(tables.col(rfield)) != literal_column("''"))
     if plan.having:
         stmt = stmt.having(
             and_(*[_compare(labelled[h.metric], h.op, h.values) for h in plan.having])
         )
+    if per_stage:
+        return stmt
     order: list[ColumnElement[Any]] = []
     for item in plan.order_by:
         expr = tables.value(item.field) if item.field is not None else labelled[item.label or ""]

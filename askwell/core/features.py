@@ -26,6 +26,7 @@ FEATURES: frozenset[str] = frozenset(
         "has",
         "vs_aggregate",
         "median",
+        "two_step",
     }
 )
 Features = frozenset[str]
