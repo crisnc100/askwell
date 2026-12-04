@@ -21,6 +21,7 @@ def test_every_feature_is_on_by_default() -> None:
         "durations",
         "has",
         "vs_aggregate",
+        "median",
     } == FEATURES
 
 

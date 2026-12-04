@@ -49,6 +49,16 @@ def test_every_rule_has_a_named_test() -> None:
     assert missing == []
 
 
+def test_rule_median_misuse(registry: Registry) -> None:
+    assert codes(
+        registry,
+        intent_type="grouped_summary",
+        entity="invoices",
+        group_by=[{"field": "status"}],
+        metrics=[{"agg": "median", "field": "amount"}],
+    ) == ["median_misuse"]
+
+
 # --- one named test per rule ---
 
 
