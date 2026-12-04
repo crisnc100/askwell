@@ -22,18 +22,18 @@ async function newWorkspace(page: Page): Promise<string> {
 test("the Share box and the saved edits never disagree", async ({ page }) => {
   await toConfirm(page);
   const share = page.locator('[data-key="customers.city"][data-role="share"]');
-  const hide = page.locator('[data-key="customers.city"][data-role="hide"]');
+  const show = page.getByRole("checkbox", { name: "Show to AI: customers.city" });
   const preview = page.locator("#prompt-preview");
   await share.check();
   await expect(preview).toContainText("Hillcrest");
-  await hide.check();
+  await show.uncheck();
   await expect(preview).not.toContainText("Hillcrest");
   await page.getByRole("button", { name: "Confirm and continue" }).click();
   await expect(page.getByRole("heading", { name: "Ask a question" })).toBeVisible();
 
   await page.getByRole("navigation").getByRole("button", { name: "Confirm" }).click();
   await expect(preview).toContainText("## customers");
-  await hide.uncheck();
+  await show.check();
   await expect(share).toBeEnabled();
   await expect(share).not.toBeChecked();
   await page.waitForTimeout(600);
