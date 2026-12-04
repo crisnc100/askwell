@@ -1,0 +1,15 @@
+{"rows":[
+{"behavior":"Confirm page: Show to AI checkbox, auto-hidden unticked, hiding clears sharing, sharing opt-in, confirm blocked when no non-key column is shown","files":["web/src/main.ts","web/src/api.ts","web/src/try.css","askwell/workspace/fields.py"],"docs":[{"path":"README.md","claims":[
+{"claim":"Untick \"Show to AI\" on any field to keep it from the model","at":"web/src/main.ts:570"},
+{"claim":"Auto-hidden fields start unticked and say they were hidden automatically","at":"web/src/main.ts:604"},
+{"claim":"Unticking hides the field and clears its Share these values box","at":"web/src/main.ts:587"},
+{"claim":"Sharing values is never ticked for you (opt-in)","at":"web/src/main.ts:581"},
+{"claim":"Confirm is blocked with a warning while no non-key column is shown","at":"web/src/main.ts:469"},
+{"claim":"ID and link columns are the key columns (is_key)","at":"askwell/workspace/fields.py:147"}]}]},
+{"behavior":"Refusal suggestions depend on the reason: Confirm page only if hidden fields could explain, one column named only when exactly one candidate, unsupported calculations explained","files":["askwell/workspace/ask.py"],"docs":[{"path":"README.md","claims":[
+{"claim":"Median or nested calculation is explained as not supported yet","at":"askwell/workspace/ask.py:260"},
+{"claim":"Column to share is named only when exactly one shown column with unshared values","at":"askwell/workspace/ask.py:277"},
+{"claim":"Confirm page is pointed to only if a hidden field could explain it","at":"askwell/workspace/ask.py:281"},
+{"claim":"Unusual reason wording falls back to general advice","at":"askwell/workspace/ask.py:291"}]}]},
+{"behavior":"Tests and e2e specs","files":[],"none":"test files are not code files and need no docs"}
+]}
