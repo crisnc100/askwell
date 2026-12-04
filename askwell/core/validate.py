@@ -90,6 +90,7 @@ ErrorCode = Literal[
     "duration_type",
     "has_link",
     "vs_aggregate_scope",
+    "median_misuse",
 ]
 
 _ALIAS = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
@@ -1158,6 +1159,8 @@ class _Validator:
     def metric_field(self, metric: Metric, loc: str) -> tuple[bool, ResolvedField | None]:
         """Checks a plain metric's field. Returns (ok, the resolved field or None for a
         count of rows)."""
+        if metric.agg == "median" and not self.check_median(metric, loc):
+            return False, None
         if metric.field is None and metric.distinct:
             # Rows have no value to be distinct on: a conditional count would collapse
             # to 0 or 1.
@@ -1172,7 +1175,7 @@ class _Validator:
         if resolved is None:
             return False, None
         rfield, fdef = resolved
-        if metric.agg in ("sum", "avg") and rfield.type not in NUMERIC_TYPES:
+        if metric.agg in ("sum", "avg", "median") and rfield.type not in NUMERIC_TYPES:
             self.fail("aggregate_type", loc, f"{metric.agg} needs a numeric field")
             return False, None
         if metric.agg in ("min", "max") and rfield.type not in _ORDERABLE:
@@ -1182,6 +1185,18 @@ class _Validator:
             self.fail("not_aggregatable", loc, f"{metric.field} is not aggregatable")
             return False, None
         return True, rfield
+
+    def check_median(self, metric: Metric, loc: str) -> bool:
+        if "median" not in self.features:
+            self.fail("feature_off", loc, "median is switched off")
+            return False
+        if self.intent.intent_type != "summary" or self.intent.group_by:
+            self.fail("median_misuse", loc, "median is only available as an ungrouped summary")
+            return False
+        if metric.distinct or metric.where:
+            self.fail("median_misuse", loc, "median takes no distinct or metric-level where")
+            return False
+        return True
 
     def check_series(self, where: Sequence[WhereItem]) -> list[PlanSeries]:
         """Each series is checked on its own: its metric, its date field (fan-out
@@ -1329,6 +1344,11 @@ class _Validator:
                         "ratio_ref",
                         f"metrics.{metric.label}",
                         f"{bad[0]!r} is not another non-ratio metric of this intent",
+                    )
+                    continue
+                if any(plain[r or ""].agg == "median" for r in parts):
+                    self.fail(
+                        "median_misuse", f"metrics.{metric.label}", "a ratio cannot use a median"
                     )
                     continue
                 # min or max of a date is a date: dividing it errors on Postgres and

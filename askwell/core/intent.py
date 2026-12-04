@@ -11,7 +11,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 IntentType = Literal["summary", "grouped_summary", "row_list", "date_series", "unanswerable"]
-Aggregate = Literal["count", "count_distinct", "sum", "avg", "min", "max", "ratio"]
+Aggregate = Literal["count", "count_distinct", "sum", "avg", "min", "max", "ratio", "median"]
 FilterOp = Literal[
     "eq", "neq", "gt", "gte", "lt", "lte", "between", "in", "is_null", "ilike_contains"
 ]
