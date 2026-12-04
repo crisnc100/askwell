@@ -95,7 +95,7 @@ def test_relationships_with_a_hidden_endpoint_are_not_shown() -> None:
 def test_v2_describes_the_new_grammar_and_refuse_first() -> None:
     from askwell.pipeline.prompt import PROMPT_VERSION
 
-    assert PROMPT_VERSION == "interpret-v3"
+    assert PROMPT_VERSION == "interpret-v4"
     for phrase in (
         '"where"',
         '"agg": "ratio"',
