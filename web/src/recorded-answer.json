@@ -6,15 +6,14 @@
     "metrics": [
       {
         "agg": "count",
-        "field": "id",
-        "alias": "unpaid_invoices"
-      }
-    ],
-    "filters": [
-      {
-        "field": "status",
-        "op": "eq",
-        "value": "unpaid"
+        "alias": "unpaid_invoices",
+        "where": [
+          {
+            "field": "status",
+            "op": "eq",
+            "value": "unpaid"
+          }
+        ]
       }
     ]
   },
@@ -22,22 +21,21 @@
     "ok": true,
     "attempts": [
       {
-        "answer": "{\"intent_type\": \"summary\", \"entity\": \"invoices\", \"metrics\": [{\"agg\": \"count\", \"alias\": \"unpaid_invoices\", \"field\": \"id\"}], \"filters\": [{\"field\": \"status\", \"op\": \"eq\", \"value\": \"unpaid\"}]}",
+        "answer": "{\"intent_type\": \"summary\", \"entity\": \"invoices\", \"metrics\": [{\"agg\": \"count\", \"alias\": \"unpaid_invoices\", \"where\": [{\"field\": \"status\", \"op\": \"eq\", \"value\": \"unpaid\"}]}]}",
         "intent": {
           "intent_type": "summary",
           "entity": "invoices",
           "metrics": [
             {
               "agg": "count",
-              "field": "id",
-              "alias": "unpaid_invoices"
-            }
-          ],
-          "filters": [
-            {
-              "field": "status",
-              "op": "eq",
-              "value": "unpaid"
+              "alias": "unpaid_invoices",
+              "where": [
+                {
+                  "field": "status",
+                  "op": "eq",
+                  "value": "unpaid"
+                }
+              ]
             }
           ]
         },
@@ -47,7 +45,7 @@
       }
     ]
   },
-  "sql": "SELECT count(t0.id) AS unpaid_invoices \nFROM invoices AS t0 \nWHERE t0.status = %(param_1)s::VARCHAR",
+  "sql": "SELECT count(CASE WHEN (t0.status = %(param_1)s::VARCHAR) THEN 1 END) AS unpaid_invoices \nFROM invoices AS t0",
   "params": {
     "param_1": "unpaid"
   },

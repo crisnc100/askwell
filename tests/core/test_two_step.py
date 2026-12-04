@@ -299,3 +299,13 @@ def test_per_parameters_are_bound(orders: Registry, dialect: str) -> None:
     assert "Cancelled" not in sql
     assert "98765" not in sql
     assert {"Cancelled", 98765} <= set(params.values())
+
+
+def test_per_cte_does_not_shadow_its_source_table(tmp_path: Path, orders: Registry) -> None:
+    entity = orders.entities["order_lines"].model_copy(update={"table": "Per"})
+    registry = orders.model_copy(update={"entities": {"order_lines": entity}})
+    statements = [statement.replace("order_lines", "Per") for statement in STATEMENTS]
+    with sqlite_db(tmp_path / "cte-name.sqlite", statements) as db:
+        assert _rows(
+            db, registry, per=PER_ORDER, metrics=[COUNT_GROUPS], filters=[NOT_CANCELLED]
+        ) == [(4,)]

@@ -768,7 +768,7 @@ def _build_per(plan: QueryPlan) -> Select[Any]:
         having=plan.per.having,
         per=None,
     )
-    groups = _build_rows(inner, per_stage=True).cte("per")
+    groups = _build_rows(inner, per_stage=True).cte(_per_cte_name(inner))
     columns: list[ColumnElement[Any]] = []
     for metric in plan.metrics:
         if metric.per_field is None:
@@ -780,6 +780,22 @@ def _build_per(plan: QueryPlan) -> Select[Any]:
         columns.append(expr.label(metric.label))
     stmt = select(*columns)
     return stmt.select_from(groups) if any(m.agg != "median" for m in plan.metrics) else stmt
+
+
+def _per_cte_name(plan: QueryPlan) -> str:
+    tables = {plan.base_table.casefold()}
+    tables.update(join.table.casefold() for join in plan.joins)
+    for item in plan.where:
+        if isinstance(item, PlanExists):
+            tables.add(item.table.casefold())
+            tables.update(join.table.casefold() for join in item.joins)
+    # SQLite resolves the CTE name case-insensitively, even inside its own SELECT.
+    name = "per"
+    suffix = 1
+    while name in tables:
+        name = f"per_{suffix}"
+        suffix += 1
+    return name
 
 
 def _build_rows(plan: QueryPlan, *, peek: bool = False, per_stage: bool = False) -> Select[Any]:

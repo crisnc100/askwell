@@ -19,16 +19,15 @@ from askwell.core.registry import FieldDef, Registry, enabled_links, link_shown
 from askwell.core.validate import Issue
 from askwell.llm.types import ChatMessage
 
-PROMPT_VERSION = "interpret-v3"
+PROMPT_VERSION = "interpret-v4"
 MAX_VALUES = 20
 SHORT_DESCRIPTION = 60
 
 # Worked examples on a made-up schema (tickets and agents), so the prompt teaches the
-# grammar without naming any real schema's tables. Each is shown only when the feature
-# it uses (or None: always) is switched on. A test validates each one.
-EXAMPLES: list[tuple[str | None, str, dict[str, Any]]] = [
+# grammar without naming any real schema's tables. Each example requires every feature it uses.
+EXAMPLES: list[tuple[tuple[str, ...], str, dict[str, Any]]] = [
     (
-        None,
+        (),
         "What percentage of tickets were escalated?",
         {
             "intent_type": "summary",
@@ -51,7 +50,7 @@ EXAMPLES: list[tuple[str | None, str, dict[str, Any]]] = [
         },
     ),
     (
-        None,
+        (),
         "Tickets opened and tickets closed per week this quarter",
         {
             "intent_type": "date_series",
@@ -65,7 +64,7 @@ EXAMPLES: list[tuple[str | None, str, dict[str, Any]]] = [
         },
     ),
     (
-        "durations",
+        ("durations",),
         "Mean days from a ticket being opened to it being closed, by stage?",
         {
             "intent_type": "grouped_summary",
@@ -81,7 +80,7 @@ EXAMPLES: list[tuple[str | None, str, dict[str, Any]]] = [
         },
     ),
     (
-        "computed",
+        ("computed",),
         "What did each team bill, minutes times the agent's rate?",
         {
             "intent_type": "grouped_summary",
@@ -97,7 +96,7 @@ EXAMPLES: list[tuple[str | None, str, dict[str, Any]]] = [
         },
     ),
     (
-        "has",
+        ("has",),
         "Which agents have no escalated tickets?",
         {
             "intent_type": "row_list",
@@ -113,7 +112,7 @@ EXAMPLES: list[tuple[str | None, str, dict[str, Any]]] = [
         },
     ),
     (
-        "vs_aggregate",
+        ("vs_aggregate",),
         "Tickets opened this month that took longer than this month's average",
         {
             "intent_type": "row_list",
@@ -124,7 +123,31 @@ EXAMPLES: list[tuple[str | None, str, dict[str, Any]]] = [
         },
     ),
     (
-        None,
+        ("two_step", "median"),
+        "What is the median of each agent's total minutes on closed tickets?",
+        {
+            "intent_type": "summary",
+            "entity": "tickets",
+            "filters": [{"field": "stage", "op": "eq", "value": "closed"}],
+            "per": {
+                "group_by": [{"field": "agent_id"}],
+                "metrics": [{"agg": "sum", "field": "minutes", "alias": "agent_minutes"}],
+            },
+            "metrics": [{"agg": "median", "field": "agent_minutes", "alias": "median_minutes"}],
+        },
+    ),
+    (
+        ("two_step",),
+        "Average minutes per ticket, by team",
+        {
+            "intent_type": "grouped_summary",
+            "entity": "tickets",
+            "metrics": [{"agg": "avg", "field": "minutes", "alias": "avg_minutes"}],
+            "group_by": [{"field": "agents.team"}],
+        },
+    ),
+    (
+        (),
         "Per agent, count the months that had at least one ticket they closed.",
         {
             "intent_type": "unanswerable",
@@ -225,12 +248,38 @@ longer than last year's average"), it is unanswerable.
 """,
         "comparison with an average or other aggregate",
     ),
+    "two_step": (
+        """\
+- Use "per": {"group_by", "metrics", "having"} in a summary when the question first \
+computes one result per group, then aggregates those groups. Filters and date_range \
+apply to the source rows. If several rows make up one item and the requested statistic \
+is over whole items, compute each item's value from its rows first. Do not substitute \
+a statistic over the individual rows. Rows with blank group keys are excluded. Give each per \
+metric an alias. Put conditions on group totals or counts in per.having (for example, \
+keep groups where a count_distinct alias is greater than 1). Outer metrics may count \
+groups (count without a field) or aggregate a numeric per metric by its alias (sum, \
+avg, min, max, or median if available). Outer metrics take no distinct, where, or \
+ratio. No nesting per or using outer group_by, having, order_by or limit. A question \
+that says "per" but only needs an aggregate of source rows still uses the ordinary \
+summary or grouped_summary.\n""",
+        "aggregating in two steps over groups",
+    ),
+    "median": (
+        """\
+- Use {"agg": "median", "field": <numeric field or expression>} in a summary. With \
+per, use the alias of a numeric per metric as the field. Median gives one value for \
+the whole set, so refuse median by a group or calendar period. No median inside per \
+or a ratio, and no distinct or metric-level where on a median. If a question asks \
+for median and an unsupported statistic, such as the 90th percentile, refuse the \
+whole question.\n""",
+        "median",
+    ),
 }
 
 _ALWAYS_OUT = (
     "set operations (in both of two lists, in one but not the other), comparison with the "
     "top row's value, a distinct count of periods, and window functions (running totals, "
-    "ranks within groups)"
+    "ranks within groups), percentiles other than the median, and aggregation deeper than two steps"
 )
 
 
@@ -253,8 +302,8 @@ def system_prompt(features: Features = ALL) -> str:
     out_of_reach = ", ".join([*off, _ALWAYS_OUT])
     examples = "".join(
         f"Q: {q}\nA: {json.dumps(intent)}\n"
-        for feature, q, intent in EXAMPLES
-        if feature is None or feature in features
+        for required, q, intent in EXAMPLES
+        if features.issuperset(required)
     )
     return (
         _BEFORE_FEATURES
@@ -274,7 +323,7 @@ to change data (insert, update, delete, drop). Never guess a field or a value th
 not listed.
 
 Examples, on a made-up schema (tickets with opened_on, closed_on, stage and minutes; \
-agents with team and rate):
+agents with team and rate; tickets.agent_id links to agents.id):
 """
         + examples
     )

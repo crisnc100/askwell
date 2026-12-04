@@ -3,15 +3,7 @@
   "baseline_wins": [
     {
       "gold": "fieldservice.jsonl",
-      "item_id": "fs-022",
-      "model": "anthropic:claude-haiku-5-5",
-      "schema": "fieldservice",
-      "system": "oneshot",
-      "trial": 1
-    },
-    {
-      "gold": "fieldservice.jsonl",
-      "item_id": "fs-024",
+      "item_id": "fs-034",
       "model": "anthropic:claude-haiku-5-5",
       "schema": "fieldservice",
       "system": "oneshot",
@@ -36,36 +28,36 @@
           "metric": "execution_accuracy",
           "rate": {
             "ci95": [
-              0.8139101309875801,
-              0.9759884104227855
+              0.783972963587464,
+              0.9632283593682872
             ],
-            "n": 40,
+            "n": 39,
             "of": 43,
-            "rate": 0.9302325581395349
+            "rate": 0.9069767441860465
           },
           "rule": ">= 80%"
         },
         {
-          "met": true,
+          "met": false,
           "metric": "wrong_answer_rate_given_answered",
           "rate": {
             "ci95": [
-              0.013157524908905607,
-              0.15789852396958842
+              0.02459040987330592,
+              0.19009426801158313
             ],
-            "n": 2,
+            "n": 3,
             "of": 42,
-            "rate": 0.047619047619047616
+            "rate": 0.07142857142857142
           },
           "rule": "<= 5%"
         }
       ],
       "gold": null,
-      "met": true,
+      "met": false,
       "model": "anthropic:claude-haiku-5-5",
       "next": null,
       "schema": "fieldservice",
-      "status_note": "with prompt interpret-v3"
+      "status_note": "with prompt interpret-v4"
     }
   ],
   "gold_files": [
@@ -76,12 +68,13 @@
       "error": null,
       "gold": "fieldservice.jsonl",
       "issue_codes": [],
-      "item_id": "fs-022",
+      "item_id": "fs-018",
       "model": "anthropic:claude-haiku-5-5",
-      "note": "mistral-small (select-2026-11-11): Both intents had a placeholder reason and no group_by; the first also counted from parts, a fan-out. Grouping work_order_parts by part would answer it.",
+      "note": "mistral-small (select-2026-11-11): Both intents had a placeholder reason, no group_by, and a sort on an issued_at_month field that does not exist. A monthly group on issued_at would answer it.",
       "outcome": "wrong",
       "refusal": null,
       "schema": "fieldservice",
+      "system": "ledgerline",
       "tag": "misread",
       "trial": 1
     },
@@ -89,13 +82,28 @@
       "error": null,
       "gold": "fieldservice.jsonl",
       "issue_codes": [],
-      "item_id": "fs-024",
+      "item_id": "fs-033",
       "model": "anthropic:claude-haiku-5-5",
-      "note": "Haiku 5.5 (v02-seen, v0.2 grammar): Wrong in 1 of 3 trials on the same ambiguous date as below. mistral-small (select-2026-11-11): Ambiguous date: \"did work for last month\" was read as completed last month; the gold uses opened last month. Both readings are defensible.",
+      "note": "mistral-small (select-2026-11-11): Both intents had a placeholder reason and no group_by; the first sorted on fields that do not exist. Grouping invoices by customer region and quarter would answer it.",
       "outcome": "wrong",
       "refusal": null,
       "schema": "fieldservice",
-      "tag": "gold_issue",
+      "system": "ledgerline",
+      "tag": "misread",
+      "trial": 1
+    },
+    {
+      "error": null,
+      "gold": "fieldservice.jsonl",
+      "issue_codes": [],
+      "item_id": "fs-034",
+      "model": "anthropic:claude-haiku-5-5",
+      "note": "Haiku 5.5 (v02-seen, v0.2 grammar): Wrong in 1 of 3 trials: grouped by customer id, not customer name. mistral-small (select-2026-11-11): The first intent was a row list from customers with filters on work orders; the retry grouped by customer with a year grain on an ID and filtered the same date twice.",
+      "outcome": "wrong",
+      "refusal": null,
+      "schema": "fieldservice",
+      "system": "ledgerline",
+      "tag": "misread",
       "trial": 1
     },
     {
@@ -106,8 +114,9 @@
       "model": "anthropic:claude-haiku-5-5",
       "note": "Haiku 5.5 (v02-seen, v0.2 grammar): Refused correctly in 3 of 3 trials. Haiku 5.5 (select-haiku-2026-11-11): Needs a distinct count of months in HAVING. Refused correctly. mistral-small (select-2026-11-11): Needs a distinct count of months in HAVING. Refused correctly.",
       "outcome": "refused",
-      "refusal": "it needs a per-technician check that completions occurred in each month of last quarter, which requires counting distinct months per technician. The intent cannot express a distinct count of periods.",
+      "refusal": "it needs a distinct count of calendar months per technician, which the intent cannot express (distinct counts of periods are not supported)",
       "schema": "fieldservice",
+      "system": "ledgerline",
       "tag": "grammar_gap",
       "trial": 1
     }
@@ -118,18 +127,18 @@
   "registry_hashes": {},
   "run_id": "replay-fieldservice",
   "simulation": null,
-  "spent_usd": 0.06495990000000003,
+  "spent_usd": 0.07004390000000003,
   "status": "complete",
   "table": [
     {
       "accuracy_given_attempted": {
         "ci95": [
-          0.8421014760304114,
-          0.9868424750910944
+          0.8099057319884169,
+          0.9754095901266941
         ],
-        "n": 40,
+        "n": 39,
         "of": 42,
-        "rate": 0.9523809523809523
+        "rate": 0.9285714285714286
       },
       "coverage": {
         "ci95": [
@@ -142,12 +151,12 @@
       },
       "execution_accuracy": {
         "ci95": [
-          0.8139101309875801,
-          0.9759884104227855
+          0.783972963587464,
+          0.9632283593682872
         ],
-        "n": 40,
+        "n": 39,
         "of": 43,
-        "rate": 0.9302325581395349
+        "rate": 0.9069767441860465
       },
       "execution_error_rate": {
         "ci95": [
@@ -169,9 +178,9 @@
       },
       "gold": "fieldservice.jsonl",
       "items": 67,
-      "mean_cost_usd": 0.0005718119402985075,
+      "mean_cost_usd": 0.0006476925373134328,
       "model": "anthropic:claude-haiku-5-5",
-      "p50_latency_ms": 6.628957926295698,
+      "p50_latency_ms": 5.584584083408117,
       "pending": 0,
       "refusal_recall": {
         "ci95": [
@@ -187,23 +196,23 @@
       "trials": 1,
       "wrong_answer_rate_given_answered": {
         "ci95": [
-          0.013157524908905607,
-          0.15789852396958842
+          0.02459040987330592,
+          0.19009426801158313
         ],
-        "n": 2,
+        "n": 3,
         "of": 42,
-        "rate": 0.047619047619047616
+        "rate": 0.07142857142857142
       }
     },
     {
       "accuracy_given_attempted": {
         "ci95": [
-          0.6738299634272562,
-          0.9025824857100377
+          0.6479435728926356,
+          0.885771657790044
         ],
-        "n": 35,
+        "n": 34,
         "of": 43,
-        "rate": 0.813953488372093
+        "rate": 0.7906976744186046
       },
       "coverage": {
         "ci95": [
@@ -216,12 +225,12 @@
       },
       "execution_accuracy": {
         "ci95": [
-          0.6738299634272562,
-          0.9025824857100377
+          0.6479435728926356,
+          0.885771657790044
         ],
-        "n": 35,
+        "n": 34,
         "of": 43,
-        "rate": 0.813953488372093
+        "rate": 0.7906976744186046
       },
       "execution_error_rate": {
         "ci95": [
@@ -245,7 +254,7 @@
       "items": 67,
       "mean_cost_usd": 0.0003977388059701493,
       "model": "anthropic:claude-haiku-5-5",
-      "p50_latency_ms": 2.392624970525503,
+      "p50_latency_ms": 0.9547080844640732,
       "pending": 0,
       "refusal_recall": {
         "ci95": [
@@ -261,12 +270,12 @@
       "trials": 1,
       "wrong_answer_rate_given_answered": {
         "ci95": [
-          0.09741751428996226,
-          0.32617003657274385
+          0.11422834220995602,
+          0.3520564271073644
         ],
-        "n": 8,
+        "n": 9,
         "of": 43,
-        "rate": 0.18604651162790697
+        "rate": 0.20930232558139536
       }
     }
   ],
