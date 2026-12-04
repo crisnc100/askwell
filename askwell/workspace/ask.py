@@ -14,9 +14,11 @@ from __future__ import annotations
 import contextlib
 import logging
 import os
+import re
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -30,6 +32,7 @@ from askwell.llm.daily import DailyCapReachedError
 from askwell.llm.errors import LiveAnswersOffError
 from askwell.pipeline.prompt import registry_view, system_message
 from askwell.pipeline.service import AskService, AskTarget
+from askwell.workspace.fields import FieldInfo
 from askwell.workspace.store import (
     PRIVATE_FILE,
     Workspace,
@@ -123,7 +126,7 @@ def ask_workspace(
             raise ModelFailedError(
                 "The question could not be answered right now. Try again in a minute."
             ) from exc
-    result["explanation"] = explain(result)
+        result["explanation"] = explain(result, target.registry, workspace.fields_path)
     return result
 
 
@@ -232,7 +235,67 @@ _GENERAL = (
 )
 
 
-def explain(result: dict[str, Any]) -> dict[str, str] | None:
+_UNSUPPORTED_CALCULATION = re.compile(
+    r"\b(?:median|percentile|nested (?:\w+ ){0,2}(?:aggregat\w*|calculation\w*|quer\w*)|"
+    r"window functions?|distinct count of periods|set operations?)\b"
+    r"|\b(?:calculation|aggregation|operation|query shape|intent)\b.*"
+    r"\b(?:unsupported|not supported|cannot express|can't express|does not support|"
+    r"doesn't support)\b"
+    r"|\b(?:unsupported|not supported) (?:calculation|aggregation|operation|query shape)\b",
+    re.IGNORECASE,
+)
+_VALUE_LIST = re.compile(r"\b(?:values|category labels|status labels)\b", re.IGNORECASE)
+_VALUE_LIST_MISSING = re.compile(
+    r"\b(?:unshared|unknown|missing|unavailable|no (?:\w+ ){0,2}(?:values|labels)|"
+    r"(?:not|never) (?:\w+ ){0,2}(?:listed|shared|shown|provided|visible|specified|known)|"
+    r"(?:cannot|can't|couldn't|could not|don't|do not|doesn't|does not) (?:\w+ ){0,2}"
+    r"(?:see|tell|guess|determine|know|infer|identify|list|provide|disclose|reveal)|without)\b",
+    re.IGNORECASE,
+)
+
+
+def _unanswerable_suggestion(
+    intent: dict[str, Any], reason: str, registry: Registry | None, fields_path: Path | None
+) -> str:
+    if _UNSUPPORTED_CALCULATION.search(reason):
+        return "This kind of question isn't supported yet."
+
+    name = intent.get("entity")
+    entity = registry.entities.get(name) if registry and isinstance(name, str) else None
+    if _VALUE_LIST.search(reason) and _VALUE_LIST_MISSING.search(reason):
+        if entity is not None and fields_path is not None:
+            with contextlib.suppress(FileNotFoundError):
+                info = FieldInfo.from_json(fields_path.read_text(encoding="utf-8"))
+                candidates = [
+                    field
+                    for field, definition in entity.fields.items()
+                    if not definition.hidden
+                    and not definition.allowed_values
+                    and info.values.get(f"{name}.{field}")
+                ]
+                # An unanswerable intent can name a table but has no structured field reference.
+                if len(candidates) == 1:
+                    return f"Tick 'Share these values' for {candidates[0]} on the Confirm page."
+        return "Tick 'Share these values' for the relevant column on the Confirm page."
+
+    if (entity is not None and any(field.hidden for field in entity.fields.values())) or (
+        registry is not None
+        and not any(
+            not field.hidden
+            for table in registry.entities.values()
+            for field in table.fields.values()
+        )
+    ):
+        return "Check whether a column this question needs is hidden on the Confirm page."
+
+    return "Check that your files contain the data this question needs."
+
+
+def explain(
+    result: dict[str, Any],
+    registry: Registry | None = None,
+    fields_path: Path | None = None,
+) -> dict[str, str] | None:
     """A refusal in plain English, with a suggestion; None for an answer."""
     if result.get("refusal") is None:
         return None
@@ -244,11 +307,10 @@ def explain(result: dict[str, Any]) -> dict[str, str] | None:
         }
     intent: dict[str, Any] = result.get("intent") or {}
     if intent.get("intent_type") == "unanswerable":
+        reason = intent.get("unanswerable_reason") or "no reason given"
         return {
-            "message": "The model found no way to answer this from your data: "
-            f"{intent.get('unanswerable_reason') or 'no reason given'}",
-            "suggestion": "Check that the data is in your files and its fields are not "
-            "hidden on the Confirm page.",
+            "message": f"The model found no way to answer this from your data: {reason}",
+            "suggestion": _unanswerable_suggestion(intent, reason, registry, fields_path),
         }
     attempts: list[dict[str, Any]] = validation.get("attempts") or []
     last: dict[str, Any] = attempts[-1] if attempts else {}

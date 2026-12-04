@@ -42,6 +42,7 @@ export interface Field {
   header: string;
   type: string;
   hidden: boolean;
+  is_key: boolean;
   auto_hidden: boolean;
   description: string;
   values: string[];
