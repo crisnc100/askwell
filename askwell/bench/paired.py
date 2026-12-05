@@ -77,6 +77,8 @@ def wrong_given_answered(result: RunResult) -> dict[tuple[str, str, str, str], d
         lambda: defaultdict(list)
     )
     for record in result.records:
+        if record["category"] == "ambiguous":
+            continue
         key = (
             record["schema_id"],
             str(record.get("gold") or ""),

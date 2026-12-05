@@ -1,4 +1,4 @@
-"""The systems under test. Each one answers an item with rows, a refusal or an error.
+"""The systems under test. An item can return rows, a clarification, a refusal or an error.
 
 - ledgerline: the full pipeline (intent, validator, builder, read-only executor).
 - oneshot: the model sees the schema DDL plus the registry descriptions and writes one
@@ -68,6 +68,7 @@ class SystemAnswer:
     sql: str | None = None
     detail: dict[str, Any] = field(default_factory=dict[str, Any])
     provenance: dict[str, str] | None = None
+    clarification_rows: list[list[tuple[Any, ...]]] | None = None
 
 
 class System(Protocol):

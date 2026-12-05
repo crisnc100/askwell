@@ -1,5 +1,67 @@
 {
   "$defs": {
+    "AmbiguousRow": {
+      "additionalProperties": false,
+      "description": "Outcomes for ambiguous questions, pooled over trials.",
+      "properties": {
+        "answered_without_asking": {
+          "$ref": "#/$defs/Rate"
+        },
+        "asked_well": {
+          "$ref": "#/$defs/Rate"
+        },
+        "gold": {
+          "title": "Gold",
+          "type": "string"
+        },
+        "items": {
+          "minimum": 0,
+          "title": "Items",
+          "type": "integer"
+        },
+        "model": {
+          "title": "Model",
+          "type": "string"
+        },
+        "refused": {
+          "$ref": "#/$defs/Rate"
+        },
+        "schema": {
+          "title": "Schema",
+          "type": "string"
+        },
+        "system": {
+          "title": "System",
+          "type": "string"
+        },
+        "trials": {
+          "minimum": 1,
+          "title": "Trials",
+          "type": "integer"
+        },
+        "wrong": {
+          "$ref": "#/$defs/Rate"
+        },
+        "wrong_answer_rate_given_answered": {
+          "$ref": "#/$defs/Rate"
+        }
+      },
+      "required": [
+        "schema",
+        "system",
+        "model",
+        "gold",
+        "trials",
+        "items",
+        "asked_well",
+        "answered_without_asking",
+        "wrong",
+        "refused",
+        "wrong_answer_rate_given_answered"
+      ],
+      "title": "AmbiguousRow",
+      "type": "object"
+    },
     "BaselineWin": {
       "additionalProperties": false,
       "description": "An item a baseline got right and Askwell did not.",
@@ -215,7 +277,8 @@
             "wrong",
             "refused",
             "error",
-            "pending"
+            "pending",
+            "clarified"
           ],
           "title": "Outcome",
           "type": "string"
@@ -383,6 +446,17 @@
         "accuracy_given_attempted": {
           "$ref": "#/$defs/Rate"
         },
+        "asked_instead_of_answering_rate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Rate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "coverage": {
           "$ref": "#/$defs/Rate"
         },
@@ -498,6 +572,13 @@
         }
       ],
       "title": "Abort Reason"
+    },
+    "ambiguous": {
+      "items": {
+        "$ref": "#/$defs/AmbiguousRow"
+      },
+      "title": "Ambiguous",
+      "type": "array"
     },
     "baseline_wins": {
       "items": {

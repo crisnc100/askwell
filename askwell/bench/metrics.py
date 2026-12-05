@@ -6,9 +6,11 @@ import math
 import statistics
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import product
 from typing import Any, Literal
 
-Outcome = Literal["correct", "wrong", "refused", "error", "pending"]
+Outcome = Literal["correct", "wrong", "refused", "error", "pending", "clarified"]
+AmbiguousOutcome = Literal["asked_well", "answered_without_asking", "wrong", "refused"]
 Z95 = 1.959963984540054
 
 
@@ -54,32 +56,73 @@ class ItemOutcome:
     outcome: Outcome
     cost_usd: float
     latency_ms: float
+    clarification_matches: Sequence[Sequence[int]] = ()
+    reading_count: int = 0
+
+
+def _ambiguous_outcome(item: ItemOutcome) -> AmbiguousOutcome:
+    if item.outcome == "correct":
+        return "answered_without_asking"
+    if item.outcome == "wrong":
+        return "wrong"
+    if item.outcome == "clarified" and item.reading_count >= 2:
+        candidates_by_reading = [
+            [
+                candidate
+                for candidate, matches in enumerate(item.clarification_matches)
+                if reading in matches
+            ]
+            for reading in range(item.reading_count)
+        ]
+        if any(
+            len(set(candidates)) == item.reading_count
+            for candidates in product(*candidates_by_reading)
+        ):
+            return "asked_well"
+    return "refused"
+
+
+def summarise_ambiguous(outcomes: Sequence[ItemOutcome]) -> dict[str, Any]:
+    ambiguous = [
+        _ambiguous_outcome(o)
+        for o in outcomes
+        if o.category == "ambiguous" and o.outcome != "pending"
+    ]
+    wrong = ambiguous.count("wrong")
+    answered = ambiguous.count("answered_without_asking")
+    return {
+        "items": len(ambiguous),
+        "asked_well": Rate(ambiguous.count("asked_well"), len(ambiguous)).to_dict(),
+        "answered_without_asking": Rate(answered, len(ambiguous)).to_dict(),
+        "wrong": Rate(wrong, len(ambiguous)).to_dict(),
+        "refused": Rate(ambiguous.count("refused"), len(ambiguous)).to_dict(),
+        "wrong_answer_rate_given_answered": Rate(wrong, answered + wrong).to_dict(),
+    }
 
 
 def summarise(outcomes: list[ItemOutcome]) -> dict[str, Any]:
-    """Every metric ADR-006 lists, over the finished (non-pending) outcomes.
+    """Standard metrics over finished, non-ambiguous items.
 
-    - in_schema item: correct (rows match gold), wrong (rows differ), refused, or error
-      (the SQL failed to run).
-    - refusal item (out_of_schema or should_refuse): refused is right; anything that
-      returns rows is wrong.
-    - "answered" means the system returned rows.
+    An in-schema clarification stays in the accuracy denominator, outside coverage
+    and false refusals. Refusal recall requires a refusal. Only returned rows count
+    as answered.
     """
-    done = [o for o in outcomes if o.outcome != "pending"]
+    included = [o for o in outcomes if o.category != "ambiguous"]
+    done = [o for o in included if o.outcome != "pending"]
     ins = [o for o in done if o.category == "in_schema"]
     refusal_items = [o for o in done if o.category != "in_schema"]
-    attempted = [o for o in ins if o.outcome != "refused"]
+    attempted = [o for o in ins if o.outcome not in ("refused", "clarified")]
     correct = sum(o.outcome == "correct" for o in ins)
     answered = [o for o in done if o.outcome in ("correct", "wrong")]
     wrong_answered = sum(o.outcome == "wrong" for o in answered)
     latencies = [o.latency_ms for o in done]
-    return {
+    summary = {
         "items": len(done),
-        "pending": len(outcomes) - len(done),
+        "pending": len(included) - len(done),
         "coverage": Rate(len(attempted), len(ins)).to_dict(),
         "execution_accuracy": Rate(correct, len(ins)).to_dict(),
         "accuracy_given_attempted": Rate(correct, len(attempted)).to_dict(),
-        "false_refusal_rate": Rate(len(ins) - len(attempted), len(ins)).to_dict(),
+        "false_refusal_rate": Rate(sum(o.outcome == "refused" for o in ins), len(ins)).to_dict(),
         "wrong_answer_rate_given_answered": Rate(wrong_answered, len(answered)).to_dict(),
         "refusal_recall": Rate(
             sum(o.outcome == "refused" for o in refusal_items), len(refusal_items)
@@ -88,6 +131,11 @@ def summarise(outcomes: list[ItemOutcome]) -> dict[str, Any]:
         "mean_cost_usd": statistics.fmean(o.cost_usd for o in done) if done else None,
         "p50_latency_ms": statistics.median(latencies) if latencies else None,
     }
+    clarified = sum(o.outcome == "clarified" for o in ins)
+    # Older reports have neither new outcome data nor an ambiguous group.
+    if any(o.outcome == "clarified" for o in done) or len(included) != len(outcomes):
+        summary["asked_instead_of_answering_rate"] = Rate(clarified, len(ins)).to_dict()
+    return summary
 
 
 def _right_by_question(

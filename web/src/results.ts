@@ -22,6 +22,21 @@ interface Row {
   wrong_answer_rate_given_answered: Rate;
   refusal_recall: Rate;
   execution_error_rate: Rate;
+  asked_instead_of_answering_rate?: Rate | null;
+}
+
+interface AmbiguousRow {
+  schema: string;
+  system: string;
+  model: string;
+  gold: string;
+  trials: number;
+  items: number;
+  asked_well: Rate;
+  answered_without_asking: Rate;
+  wrong: Rate;
+  refused: Rate;
+  wrong_answer_rate_given_answered: Rate;
 }
 
 interface QuestionLevel {
@@ -57,6 +72,7 @@ interface Report {
   status: string;
   trials?: number;
   table: Row[];
+  ambiguous?: AmbiguousRow[];
   question_level?: QuestionLevel[];
   floors: Floor[];
   misses: Miss[];
@@ -69,7 +85,7 @@ interface Summary {
   schemas: string[];
 }
 
-type MetricKey = Exclude<keyof Row, "schema" | "system" | "model" | "trials">;
+type MetricKey = Exclude<keyof Row, "schema" | "system" | "model" | "trials" | "asked_instead_of_answering_rate">;
 
 // The committed reports the plain statement is read from. ADR-008 names them: the v0.3
 // held-out run and the same questions on the code before v0.3, then the deploy gate's
@@ -743,13 +759,16 @@ function schemaSection(report: Report, schema: string): HTMLElement {
     ),
   );
   const misses = report.misses.filter((m) => m.schema === schema);
+  const visibleMisses = misses.filter((m) => m.outcome !== "clarified");
   return h(
     "section",
     { class: "schema", attrs: { "data-schema": schema } },
     h("h4", {}, schemaTitle(schema)),
     ...report.floors.filter((f) => f.schema === schema).map(floorBox),
     h("div", { class: "scroll" }, table),
-    misses.length ? missList(misses) : h("p", { class: "muted" }, "Askwell missed nothing here."),
+    visibleMisses.length
+      ? missList(visibleMisses)
+      : misses.length === 0 ? h("p", { class: "muted" }, "Askwell missed nothing here.") : null,
     report.triage_files.includes(schema)
       ? h("p", {}, h("a", { class: "triage", attrs: { href: `/api/triage/${encodeURIComponent(schema)}` } }, `Triage file for ${schema}`))
       : null,

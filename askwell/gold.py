@@ -7,11 +7,29 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
-Category = Literal["in_schema", "out_of_schema", "should_refuse"]
+Category = Literal["in_schema", "out_of_schema", "should_refuse", "ambiguous"]
 Difficulty = Literal["easy", "medium", "hard"]
 Feature = Literal["join", "group", "having", "date", "distinct", "order_limit"]
 
 GOLD_DIR = Path(__file__).resolve().parent.parent / "evals" / "gold"
+
+
+class GoldReading(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    description: str
+    gold_sql: str
+    ordered: bool
+
+    @model_validator(mode="after")
+    def _reading_shape(self) -> Self:
+        if not self.description.strip() or len(self.description.splitlines()) != 1:
+            raise ValueError("readings need a one-line description")
+        if not self.gold_sql.strip():
+            raise ValueError("readings need gold_sql")
+        if self.ordered and "order by" not in self.gold_sql.lower():
+            raise ValueError("ordered readings need an ORDER BY")
+        return self
 
 
 class GoldItem(BaseModel):
@@ -23,15 +41,18 @@ class GoldItem(BaseModel):
     features: list[Feature]
     question: str
     # in_schema: the reference query (Postgres dialect, dates relative to ASKWELL_NOW
-    # written as literals). Refusal items: null, the gold answer is a refusal.
+    # written as literals). Other categories carry no top-level query.
     gold_sql: str | None
     # True when row order is part of the answer (the gold has a meaningful ORDER BY).
     ordered: bool
-    # Refusal items: why the right answer is a refusal. in_schema: null.
+    # Refusal items: why the right answer is a refusal.
     refusal_reason: str | None
+    readings: tuple[GoldReading, ...] | None = None
 
     @model_validator(mode="after")
     def _category_shape(self) -> Self:
+        if self.category != "ambiguous" and self.readings is not None:
+            raise ValueError(f"{self.id}: only ambiguous items have readings")
         if self.category == "in_schema":
             if not self.gold_sql:
                 raise ValueError(f"{self.id}: in_schema items need gold_sql")
@@ -39,6 +60,14 @@ class GoldItem(BaseModel):
                 raise ValueError(f"{self.id}: in_schema items have no refusal_reason")
             if self.ordered and "order by" not in self.gold_sql.lower():
                 raise ValueError(f"{self.id}: ordered items need an ORDER BY")
+        elif self.category == "ambiguous":
+            if self.gold_sql is not None or self.ordered or self.refusal_reason is not None:
+                raise ValueError(
+                    f"{self.id}: ambiguous items have gold_sql null, ordered false "
+                    "and refusal_reason null"
+                )
+            if self.readings is None or not 2 <= len(self.readings) <= 3:
+                raise ValueError(f"{self.id}: ambiguous items need two or three readings")
         else:
             if self.gold_sql is not None:
                 raise ValueError(f"{self.id}: refusal items have gold_sql null")

@@ -22,6 +22,7 @@ from askwell.bench.metrics import (
     mcnemar_exact,
     question_level,
     summarise,
+    summarise_ambiguous,
 )
 from askwell.bench.run import RunResult
 from askwell.config import get_settings
@@ -219,25 +220,34 @@ def build(result: RunResult) -> dict[str, Any]:
         key = (record["schema_id"], _gold(record), record["system"], record["model"])
         groups[key].append(record)
     table = []
+    ambiguous = []
     for (schema_id, gold, system, model), records in sorted(groups.items()):
         outcomes = [
-            ItemOutcome(r["item_id"], r["category"], r["outcome"], r["cost_usd"], r["latency_ms"])
+            ItemOutcome(
+                r["item_id"],
+                r["category"],
+                r["outcome"],
+                r["cost_usd"],
+                r["latency_ms"],
+                r.get("clarification_matches", ()),
+                r.get("reading_count", 0),
+            )
             for r in records
         ]
-        trials = sorted({r["trial"] for r in records})
-        table.append(
-            {
-                "schema": schema_id,
-                "system": system,
-                "model": model,
-                "trials": len(trials),
-                **summarise(outcomes),
-                "gold": gold,
-            }
-        )
+        group = {"schema": schema_id, "system": system, "model": model, "gold": gold}
+        standard_trials = {r["trial"] for r in records if r["category"] != "ambiguous"}
+        if standard_trials:
+            table.append({**group, "trials": len(standard_trials), **summarise(outcomes)})
+        ambiguous_trials = {r["trial"] for r in records if r["category"] == "ambiguous"}
+        if ambiguous_trials:
+            ambiguous.append(
+                {**group, "trials": len(ambiguous_trials), **summarise_ambiguous(outcomes)}
+            )
 
     misses = []
     for record in result.records:
+        if record["category"] == "ambiguous":
+            continue
         if record["system"] not in ASKWELL_SYSTEMS or record["outcome"] == "correct":
             continue
         if record["category"] != "in_schema" and record["outcome"] == "refused":
@@ -264,6 +274,8 @@ def build(result: RunResult) -> dict[str, Any]:
 
     by_item: dict[tuple[str, str, str, int, str], dict[str, str]] = defaultdict(dict)
     for record in result.records:
+        if record["category"] == "ambiguous":
+            continue
         key = (
             record["schema_id"],
             _gold(record),
@@ -290,6 +302,8 @@ def build(result: RunResult) -> dict[str, Any]:
             csv_failures[record["schema_id"]][table_name] = codes
     simulation = simulation_note(result.records)
     extra: dict[str, Any] = {"csv_load_failures": dict(csv_failures)} if csv_failures else {}
+    if ambiguous:
+        extra["ambiguous"] = ambiguous
     if result.trials > 1:
         extra["question_level"] = [
             {
@@ -306,6 +320,8 @@ def build(result: RunResult) -> dict[str, Any]:
                 ).to_dict(),
             }
             for (schema_id, gold, system, model), records in sorted(groups.items())
+            if result.planned_items.get(schema_id)
+            or any(r["category"] != "ambiguous" for r in records)
         ]
     return {
         "run_id": result.run_id,
@@ -369,6 +385,31 @@ def render_markdown(report: dict[str, Any]) -> str:
             f"| {_pct(row['wrong_answer_rate_given_answered'])} | {_pct(row['refusal_recall'])} "
             f"| {_pct(row['execution_error_rate'])} | {row.get('gold', '')} |"
         )
+    if any(row.get("asked_instead_of_answering_rate") is not None for row in report["table"]):
+        lines += ["", "## Asked instead of answering", ""]
+        for row in report["table"]:
+            rate = row.get("asked_instead_of_answering_rate")
+            if rate is not None:
+                lines.append(
+                    f"- {row['schema']}, {row['system']}, {row['model']}, {row.get('gold', '')} "
+                    f"— {_pct(rate)}"
+                )
+    if report.get("ambiguous"):
+        lines += [
+            "",
+            "## Ambiguous questions",
+            "",
+            "| Schema | System | Model | Gold | Asked well | Answered without asking "
+            "| Wrong | Refused | Wrong among answered |",
+            "|---|---|---|---|---|---|---|---|---|",
+        ]
+        for row in report["ambiguous"]:
+            lines.append(
+                f"| {row['schema']} | {row['system']} | {row['model']} | {row['gold']} "
+                f"| {_pct(row['asked_well'])} | {_pct(row['answered_without_asking'])} "
+                f"| {_pct(row['wrong'])} | {_pct(row['refused'])} "
+                f"| {_pct(row['wrong_answer_rate_given_answered'])} |"
+            )
     for floor in report.get("floors", []):
         verdict = "met" if floor["met"] else "not met"
         lines += [
@@ -394,7 +435,8 @@ def render_markdown(report: dict[str, Any]) -> str:
     if not report["misses"]:
         lines.append("None.")
     for miss in report["misses"]:
-        why = miss["refusal"] or miss["error"] or ", ".join(miss["issue_codes"]) or "rows differ"
+        fallback = "asked instead of answering" if miss["outcome"] == "clarified" else "rows differ"
+        why = miss["refusal"] or miss["error"] or ", ".join(miss["issue_codes"]) or fallback
         lines.append(
             f"- `{miss['item_id']}` ({miss['schema']}, {miss['gold']}, trial {miss['trial']}"
             f"{'' if miss['system'] == 'ledgerline' else ', ' + miss['system']}): "
@@ -468,6 +510,8 @@ def compare_runs(before: RunResult, after: RunResult) -> list[dict[str, Any]]:
                 records, result.planned(key[0]), result.planned_items.get(key[0], ())
             )
             for key, records in groups.items()
+            if result.planned_items.get(key[0])
+            or any(r["category"] != "ambiguous" for r in records)
         }
 
     old, new = by_key(before), by_key(after)
