@@ -1,0 +1,13 @@
+{
+  "mode": "pr",
+  "purpose": "Askwell: people uploading their own data got no answers because the Confirm page's 'Hidden' checkboxes read as 'select to include' and status columns weren't shared, and refusals always blamed hidden fields. The Confirm page and refusals should lead people to a working setup.",
+  "mechanism": "web/src/main.ts: the Confirm page shows 'Show to AI' (ticked for fields the draft shows; auto-hidden fields unticked with their note) instead of 'Hidden'; the stored edit stays `hidden`; hiding clears sharing; category values are shown more prominently and sharing stays opt-in with its third-party note; confirm is blocked with a warning when no non-key column is visible (askwell/workspace/fields.py supplies which fields are keys). askwell/workspace/ask.py: the refusal suggestion mentions the Confirm page only when hidden fields could explain it, names a column to share only when the intent's table has exactly one visible unshared column with values, and explains unsupported calculations (median, nested) directly.",
+  "decisions": "Sharing stays opt-in (not pre-ticked) because values go to a third-party model. The column is named only when it can be told deterministically; never from the model's free text. The refusal guidance depends on the model's reason wording (a known limit, filed as LOW f1).",
+  "readers": "README.md: users. docs/: people running Askwell. Code comments: the next maintainer.",
+  "base": "origin/main",
+  "docMap": [
+    {"behavior": "Confirm page Show to AI, sharing, no-visible-column block", "docs": ["README.md"]},
+    {"behavior": "Refusal suggestions", "docs": ["README.md"]}
+  ],
+  "untouchable": ["builds/confirm-clarity/brief.md", "PRODUCT.md", "builds/data-and-ai/**"]
+}

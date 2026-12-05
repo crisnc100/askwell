@@ -21,7 +21,7 @@ test("the sample data goes from upload to an answer", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Confirm what the model may see" })).toBeVisible();
   const preview = page.locator("#prompt-preview");
   await expect(preview).toContainText("## customers");
-  await page.locator('[data-key="customers.name"][data-role="hide"]').check();
+  await page.getByRole("checkbox", { name: "Show to AI: customers.name" }).uncheck();
   await page.locator('[data-key="orders.status"][data-role="description"]').fill(description);
   await expect(preview).toContainText(description);
   await expect(preview).not.toContainText("- contact_email");

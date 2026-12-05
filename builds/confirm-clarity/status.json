@@ -1,0 +1,2 @@
+{"x1":{"status":"deferred","reason":"LOW README wording: the Refusals bullet reads as if Confirm-page advice appears only for hidden fields, but share-values advice also points to the Confirm page. Behaviour is intended; fix the wording in the two-step PR's docs pass."},
+ "x2":{"status":"deferred","reason":"LOW README wording: generated row keys (askwell_row) also start unticked, not only sensitive-looking names. Behaviour unchanged; fix the wording in the two-step PR's docs pass."}}

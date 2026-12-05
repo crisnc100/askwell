@@ -37,7 +37,7 @@ linked on the first step:
 3. **Check** reads every file. Each problem names the file, row, column and the fix.
    Nothing loads until every file passes.
 4. **Confirm** shows exactly what the model will be sent: table and column names, types
-   and your descriptions, never your rows. Hide any field you like.
+   and your descriptions, never your rows. Untick any field to hide it.
 5. **Ask** a question. With a model key you get the rows and the SQL. Without one, the page
    says that live answers need a key.
 
@@ -138,8 +138,17 @@ and `/ask` to the server. More on each:
   `data/workspaces/`. Anyone with the workspace link can see your data.
 - **Upload.** A file with the same name replaces the old one.
 - **Check.** Up to 20 problems are listed per file.
-- **Confirm.** Fields with names that look sensitive (email, phone and similar) start
-  hidden.
+- **Confirm.** Every field starts with "Show to AI" ticked, except fields with names that
+  look sensitive (email, phone and similar): those start unticked and say they were hidden
+  automatically. Unticking a field hides it and clears its "Share these values" box.
+  Sharing a column's values is never ticked for you. The button is blocked, with a
+  warning, while no column other than the ID and link columns is shown.
+- **Refusals.** When the model finds no way to answer, the suggestion depends on why. It
+  points to the Confirm page only if a hidden field could explain it. It names a column to
+  share only when the question's table has exactly one shown column with values you have
+  not shared. A median or a nested calculation is explained as not supported yet. The
+  suggestion reads the model's stated reason, so an unusual wording can fall back to the
+  general advice.
 - **Ask.** The page offers three to five starter questions made from your own tables and
   columns: a count by a category, a monthly total, a top five and similar. Templates
   write them, not a model, and each is offered only if the validator and SQL builder

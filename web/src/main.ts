@@ -460,6 +460,14 @@ async function confirmPage(main: HTMLElement): Promise<void> {
     }
   }
   const preview = h("pre", { class: "prompt", attrs: { id: "prompt-preview", "aria-live": "polite" } });
+  const warning = notice("error", "The AI won't see any columns, so it can't answer questions.");
+  const button = h("button", { attrs: { type: "button" } }, "Confirm and continue");
+  const dataFields = data.tables.flatMap((table) => table.fields.filter((field) => !field.is_key));
+  let saving = false;
+  const updateConfirm = (): void => {
+    warning.hidden = dataFields.some((field) => !edits.fields[field.key].hidden);
+    button.disabled = saving || !warning.hidden;
+  };
   let timer: number | undefined;
   let latest = 0;
   const refresh = (): void => {
@@ -477,6 +485,7 @@ async function confirmPage(main: HTMLElement): Promise<void> {
   };
   const edit = (key: string, change: Partial<FieldEdit>): void => {
     edits.fields[key] = { ...(edits.fields[key] ?? {}), ...change };
+    if (change.hidden !== undefined) updateConfirm();
     refresh();
   };
   append(
@@ -485,11 +494,11 @@ async function confirmPage(main: HTMLElement): Promise<void> {
     h(
       "p",
       {},
-      "Askwell drafted this from your files. The model sees table and column names, their types, links and your descriptions. It never sees your rows. Hidden fields are never shown to it.",
+      "Leave “Show to AI” ticked for columns the AI may use. It sees their names, types, links and descriptions. It never sees your rows.",
     ),
     notice(
       "info",
-      "Category values are sent only for columns where you tick “Share these values with the model”. Shared values go to a third-party model.",
+      "To help the AI match phrases like “on hold” to your data, tick “Share these values with the model” by the relevant column. Shared values go to a third-party model.",
     ),
   );
   for (const table of data.tables) {
@@ -505,24 +514,26 @@ async function confirmPage(main: HTMLElement): Promise<void> {
         h(
           "thead",
           {},
-          h("tr", {}, ...["Field", "Type", "Hidden", "Description", "Values"].map((c) => h("th", {}, c))),
+          h("tr", {}, ...["Field", "Type", "Show to AI", "Description", "Values"].map((c) => h("th", {}, c))),
         ),
         body,
       ),
     );
   }
-  const button = h("button", { attrs: { type: "button" } }, "Confirm and continue");
   button.addEventListener("click", async () => {
-    button.disabled = true;
+    saving = true;
+    updateConfirm();
     try {
       status = await api.confirm(edits);
       go("ask");
     } catch (err) {
-      button.disabled = false;
+      saving = false;
+      updateConfirm();
       showError(main, err);
     }
   });
-  append(main, h("h2", {}, "What the model will see"), preview, button, workspaceBox());
+  updateConfirm();
+  append(main, h("h2", {}, "What the model will see"), preview, warning, button, workspaceBox());
   refresh();
 }
 
@@ -555,8 +566,8 @@ function fieldRow(
   state: FieldEdit,
   edit: (key: string, change: Partial<FieldEdit>) => void,
 ): HTMLElement {
-  const hidden = h("input", { attrs: { type: "checkbox", "aria-label": `Hide ${field.key}`, "data-key": field.key, "data-role": "hide" } });
-  hidden.checked = Boolean(state.hidden);
+  const show = h("input", { attrs: { type: "checkbox", "aria-label": `Show to AI: ${field.key}`, "data-key": field.key, "data-role": "show" } });
+  show.checked = !state.hidden;
   const description = h("input", {
     attrs: { type: "text", maxlength: "300", "aria-label": `Description of ${field.key}`, "data-key": field.key, "data-role": "description" },
   });
@@ -570,11 +581,13 @@ function fieldRow(
     const box = share;
     share.addEventListener("change", () => edit(field.key, { share_values: box.checked }));
   }
-  hidden.addEventListener("change", () => {
+  show.addEventListener("change", () => {
     // A hidden field never shares its values, so hiding clears the box as well.
-    if (share && hidden.checked) share.checked = false;
-    edit(field.key, hidden.checked ? { hidden: true, share_values: false } : { hidden: false });
-    if (share) share.disabled = hidden.checked;
+    if (share) {
+      if (!show.checked) share.checked = false;
+      share.disabled = !show.checked;
+    }
+    edit(field.key, show.checked ? { hidden: false } : { hidden: true, share_values: false });
   });
   const shown = field.values.slice(0, 8).join(", ") + (field.values.length > 8 ? ", …" : "");
   return h(
@@ -588,13 +601,13 @@ function fieldRow(
       field.link ? h("div", { class: "muted" }, `links to ${field.link}`) : null,
     ),
     h("td", {}, field.type),
-    h("td", {}, hidden, field.auto_hidden ? h("div", { class: "muted" }, "hidden automatically") : null),
+    h("td", {}, show, field.auto_hidden ? h("div", { class: "muted" }, "hidden automatically") : null),
     h("td", {}, description),
     h(
       "td",
       {},
       share
-        ? h("label", {}, share, " Share these values with the model", h("div", { class: "muted" }, shown))
+        ? h("div", {}, h("div", { class: "field-values" }, shown), h("label", {}, share, " Share these values with the model"))
         : h("span", { class: "muted" }, "—"),
     ),
   );
