@@ -53,7 +53,7 @@ model answers; [Results](#results) has its measured accuracy.
 ## Results
 
 `http://localhost:8000/results/` shows how often Askwell is right, confidently wrong,
-and what it does when unsure, beside direct SQL writing. Fieldservice, live, 3 trials, prompt `interpret-v3`; a question counts as right when right in most:
+and what it does when unsure, beside direct SQL writing. Fieldservice, prompt `interpret-v3`, live, 3 trials, right in most:
 
 | | Askwell | One-shot |
 |---|---|---|
@@ -70,9 +70,7 @@ Untriaged Spider, wrong among answered:
 | tvshow | 6/48 | 0/39 | 3/34 |
 | world_1 | 6/42 | 6/36 | 4/26 |
 
-The tables above are not `interpret-v4`'s. The committed `interpret-v4` recordings are
-one trial on the seen questions: 39/43 right, 3/42 wrong among answered, 24/24 refusals
-([report](evals/reports/replay-fieldservice.md)). That misses the 5% wrong-answer floor.
+`interpret-v4`: [one trial](#evaluation).
 
 *Held-out* questions came after the code froze; *seen* ones shaped it
 ([docs/failures/](docs/failures/README.md)).
@@ -403,6 +401,11 @@ of question IDs. Spider is a public text-to-SQL
 benchmark; its data is downloaded, never committed. See
 [evals/gold/README.md](evals/gold/README.md) and
 [ADR-006](docs/adr/ADR-006-benchmark-methodology.md).
+
+The Results tables are `interpret-v3`'s. The committed `interpret-v4` recordings are
+one trial on the seen fieldservice questions: 39/43 right, 3/42 wrong among answered,
+24/24 refusals ([report](evals/reports/replay-fieldservice.md)). That misses the 5%
+wrong-answer floor.
 
 `askwell eval` scores Askwell against a *one-shot baseline*: the same model writes
 SQL directly from the schema, and that SQL runs read-only. In `--systems` and in reports,
