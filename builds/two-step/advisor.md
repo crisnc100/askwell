@@ -12,7 +12,7 @@
 
 2. **`neq "Cancelled"` dropping blank statuses is a trap, but do not change it here.** Blank cells load as NULL (`askwell/workspace/check.py:400`), and `status != 'Cancelled'` kept 6 of 8 rows in my run (1 cancelled, 1 blank). Changing `neq` moves every eval, so it belongs in its own PR. "The fixture covers it" (`plan.md:139`) should mean a test that pins the drop, plus a trace line that states it.
 
-3. **Check Cristian's real file on the branch before merge, not after.** The outcome is 33,422.50 and 96, yet `plan.md:148-150` verifies them only post-merge. Items 1 and 2 are exactly what would make those numbers miss, and a local run costs under a cent with nothing committed.
+3. **Check Cristian's local file on the branch before merge.** `plan.md:148-149` schedules the check after merge. Items 1 and 2 could affect whether the answers match Cristian's expected values. A local run costs under a cent.
 
 4. **Rewrite both prompt examples on the made-up tickets/agents schema.** `prompt.py:26-28` requires it; the plan's example 1 uses `order_lines`. The contrast example is a near-copy of fs-020 (`evals/gold/fieldservice.jsonl:20`). It passes `tests/test_no_tuning.py` only because one word ("completed") breaks the 6-word run. It also teaches the answer to the question `plan.md:137-138` uses to measure `per` over-use. Use something like "average minutes per ticket, by team".
 
@@ -42,6 +42,6 @@ If it stays, a NULL-group-key test and a having/order-by-on-median test are mand
 
 2. **In `per`, should rows with a blank group key be dropped or counted as one group?** Recommended: dropped, and stated in the Step 1 line — a blank `order_id` is not an order.
 
-3. **Should "excluding cancelled" keep rows with a blank status?** Recommended: not in this PR — keep today's behaviour (blanks dropped), state it in the trace, and decide the `neq` change separately. If your 33,422.50 / 96 were computed keeping blanks, say so now, because the branch will not match them.
+3. **Should "excluding cancelled" keep rows with a blank status?** Recommended: not in this PR — keep today's behaviour (blanks dropped), state it in the trace, and decide the `neq` change separately. Confirm whether Cristian's expected values include rows with blank statuses, since dropping those rows can change the answers.
 
 4. **Spend cap: $0.25 or $0.50?** Recommended: $0.50. The plan's own figures come to about $0.21, which cannot fund the one gated repeat ADR-008 requires on a failure (about $0.11). The remainder buys one trial of the v0.3 held-out set, reported as seen (about $0.13; three trials cost $0.40). That is the only set whose golds contain median and two-step questions, and the Results page still publishes its interpret-v3 numbers.

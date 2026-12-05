@@ -14,8 +14,8 @@
 
 ## Live checks
 
-The three workspace questions on the private CSV matched a separate calculation.
-The confirmed status description supplied the exact `Cancelled` spelling from the brief.
+The workspace answers on Cristian's local file matched a separate calculation.
+The confirmed status description supplied the value needed for the filters.
 With the default description, both filtered questions were refused for lack of a known
 status value. The fixture returned the expected median and family count. Requests for
 grouped median, three aggregation levels, and median plus the 90th percentile refused

@@ -4,9 +4,10 @@ Worktree: /Users/cortega/Documents/Projects/ledgerline/ledgerline-two-step, bran
 
 ## Goal (Cristian, 2026-12-04)
 
-Askwell answers common two-step business questions and median, with the safety design unchanged: typed intent, then the validator, then code-built read-only SQL; rows never go to the model. Cristian's questions, on his file (a local copy, never commit it: /private/tmp/claude-501/-Users-cortega-Documents-Garman-Homes/5fdc0200-6cbd-48c5-a9ab-2cbcc3dbce43/scratchpad/cristian-csv/synthetic_dealer_purchase_orders.csv, 476 rows, no blank order_id or order_status):
-- "What is the median sales order value, excluding cancelled line items?" → 33,422.50 (I computed this from the file).
-- "How many unique sales orders contain more than one distinct product family, excluding cancelled line items?" → 96 (computed).
+Askwell answers common two-step business questions and median, with the safety design unchanged: typed intent, then the validator, then code-built read-only SQL; rows never go to the model. Cristian uses his local file to check these questions.
+
+- "What is the median sales order value, excluding cancelled line items?"
+- "How many unique sales orders contain more than one distinct product family, excluding cancelled line items?"
 - A plain median, for example "median line total".
 
 ## The plan
@@ -15,7 +16,7 @@ Build builds/two-step/plan.md, with the advisor's changes in builds/two-step/adv
 1. **No grouped median** in this PR. Median is a single number only: plain, or over `per`. "By X" for both comes in a later PR. It stays refused, with a clear reason.
 2. **Rows with a blank group key are dropped inside `per`,** and the Step 1 trace line says so. Add a fixture row with a blank key.
 3. **`neq` keeps today's behaviour** (blank statuses dropped). Pin it with a test, and state it in the trace line. Don't change `neq` here.
-4. **Check Cristian's file on the branch before the PR:** run his three questions locally against the CSV above. The live model is fine, at under a cent. Report the answers. Nothing from the file is committed.
+4. **Check Cristian's file on the branch before the PR.** Run his questions on his local file. The live model is fine, at under a cent. Report whether the answers match Cristian's expected values.
 5. **Rewrite both prompt examples** on the made-up tickets/agents schema (prompt.py:26-28). The contrast example must not echo fs-020 or any gold question, for example "average minutes per ticket, by team".
 6. **Gate by direct audit, not pooled thresholds:**
    - list every re-recorded intent that uses `per` or `median`, across fieldservice and `v03-csv-new`;

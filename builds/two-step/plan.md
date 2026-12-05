@@ -145,8 +145,7 @@ Decisions (recommended answer first):
 2. **Median scope:** `summary` and `grouped_summary` (not summary only).
 3. **Feature switches** `two_step`, `median`: yes, as ADR-008 requires of new grammar.
 4. **Live spend:** $0.25 cap for the re-record, the CSV regression run and the spot check.
-5. **Cristian's real CSV** (33,422.50 / 96): not committed. The builder uses the synthetic
-   fixture, and Cristian checks his file locally after the merge, or sends a scrubbed copy
-   to commit.
+5. **Cristian's local file.** The builder uses the synthetic fixture, and Cristian checks
+   his expected values locally after the merge, or sends a scrubbed copy to commit.
 6. **One PR**, not median first: two PRs would re-record twice for little review gain.
 7. **ADR-009** records the shape, the median SQL and the gate result.
