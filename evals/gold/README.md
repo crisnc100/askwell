@@ -49,8 +49,9 @@ One JSON object per line: `id`, `category`, `difficulty`, `features`, `question`
 
 The scorer is `askwell/bench/run.py` (`score`) and `askwell/bench/metrics.py`. A system
 that answers returns rows, one that refuses or fails is recorded as such, and one that
-asks a clarifying question is recorded as `clarified` with the rows each offered reading
-would return.
+asks a clarifying question is recorded as `clarified`. The run saves, for each offered
+reading, which gold readings it matched (`clarification_matches`), and for an ambiguous
+item the reading count; the offered rows themselves are not saved.
 
 - **`in_schema`:** a match with the gold is `correct`, other rows `wrong`. A `clarified`
   answer is not right, and is not counted as attempted or as a false refusal; it has its

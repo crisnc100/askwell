@@ -204,8 +204,6 @@ def score(
     *,
     clarification_rows: list[list[tuple[Any, ...]]] | None = None,
 ) -> Outcome:
-    # A clarification wins over everything else; whether it was good is judged later,
-    # from the saved reading matches, so the outcome stays one word per record.
     if clarification_rows is not None:
         return "clarified"
     if refused:

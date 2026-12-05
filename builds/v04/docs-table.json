@@ -39,8 +39,8 @@
           "path": "evals/gold/README.md",
           "claims": [
             {
-              "claim": "clarified recorded with each offer's rows",
-              "at": "askwell/bench/run.py:208"
+              "claim": "clarified saves each offer's matched gold readings, not its rows",
+              "at": "askwell/bench/run.py:368"
             },
             {
               "claim": "in_schema clarified is not attempted, not a false refusal, has its own rate",

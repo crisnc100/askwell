@@ -6,16 +6,58 @@
   "readers": "evals/gold/README.md and docs/adr: people running or auditing the evals. Comments: the next maintainer of the scorer and checker.",
   "base": "1d726fa",
   "docMap": [
-    {"behavior": "ambiguous gold category and its item format", "docs": ["evals/gold/README.md"]},
-    {"behavior": "clarified outcome and how each category scores it", "docs": ["evals/gold/README.md", "docs/adr/ADR-006-benchmark-methodology.md"]},
-    {"behavior": "check_holdout: v0.3 as seen, ambiguous checks, row cap", "docs": ["evals/gold/README.md"]},
-    {"behavior": "v0.4 held-out sealed as pending", "docs": ["evals/gold/README.md"]},
-    {"behavior": "model-selection refusal gate excludes ambiguous", "docs": []},
-    {"behavior": "report schema and results page accept new fields", "docs": []}
+    {
+      "behavior": "ambiguous gold category and its item format",
+      "docs": [
+        "evals/gold/README.md"
+      ]
+    },
+    {
+      "behavior": "clarified outcome and how each category scores it",
+      "docs": [
+        "evals/gold/README.md",
+        "docs/adr/ADR-006-benchmark-methodology.md"
+      ]
+    },
+    {
+      "behavior": "check_holdout: v0.3 as seen, ambiguous checks, row cap",
+      "docs": [
+        "evals/gold/README.md"
+      ]
+    },
+    {
+      "behavior": "v0.4 held-out sealed as pending",
+      "docs": [
+        "evals/gold/README.md"
+      ]
+    },
+    {
+      "behavior": "model-selection refusal gate excludes ambiguous",
+      "docs": []
+    },
+    {
+      "behavior": "report schema and results page accept new fields",
+      "docs": []
+    }
   ],
   "untouchable": [
-    "builds/v04/plan.md", "builds/v04/advisor-1.md", "builds/v04/advisor-2.md", "builds/v04/brief-pr1.md", "builds/v04/fix-pr1.md", "builds/v04/holdout-writer-brief.md",
-    "PRODUCT.md", "README.md", "docs/build-log.md",
-    "evals/gold/*.jsonl", "evals/gold/*.json", "evals/gold/CHANGELOG.md", "evals/gold/*.py", "evals/reports/**", "evals/runs/**", "evals/triage/**", "evals/*.yaml", "evals/*.json"
+    "builds/v04/plan.md",
+    "builds/v04/advisor-1.md",
+    "builds/v04/advisor-2.md",
+    "builds/v04/brief-pr1.md",
+    "builds/v04/fix-pr1.md",
+    "builds/v04/holdout-writer-brief.md",
+    "PRODUCT.md",
+    "./README.md",
+    "docs/build-log.md",
+    "evals/gold/*.jsonl",
+    "evals/gold/*.json",
+    "evals/gold/CHANGELOG.md",
+    "evals/gold/*.py",
+    "evals/reports/**",
+    "evals/runs/**",
+    "evals/triage/**",
+    "evals/*.yaml",
+    "evals/*.json"
   ]
 }

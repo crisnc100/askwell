@@ -68,8 +68,6 @@ def _ambiguous_outcome(item: ItemOutcome) -> AmbiguousOutcome:
     if item.outcome == "wrong":
         return "wrong"
     if item.outcome == "clarified" and item.reading_count >= 2:
-        # One-to-one: the comparator accepts extra columns, so a single wide offer can
-        # match several readings and must not stand for all of them.
         candidates_by_reading = [
             [
                 candidate
