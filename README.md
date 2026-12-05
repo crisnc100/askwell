@@ -37,8 +37,7 @@ linked on the first step:
 3. **Check** reads every file. Each problem names the file, row, column and the fix.
    Nothing loads until every file passes.
 4. **Confirm** shows exactly what the model will be sent: table and column names, types
-   and your descriptions, never your rows. Untick "Show to AI" on any field you want to
-   keep from it.
+   and your descriptions, never your rows. Untick any field to hide it.
 5. **Ask** a question. With a model key you get the rows and the SQL. Without one, the page
    says that live answers need a key.
 
