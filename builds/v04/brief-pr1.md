@@ -43,3 +43,7 @@ Run tests and long commands in the foreground with a timeout long enough to fini
 Commits (sha + one line each), tests run with their results, and the list below.
 
 Before your last commit, list each check, guard, rule or output you added or changed. For each, name every other path that reaches the same data or state (other entry points, early returns, feature switches, other callers, the same pattern elsewhere) and the code that consumes it. Mark each: applied; not needed, with the reason; or not handled. Fix what is inside this brief's scope and report the rest. Do this once and put the list in your report.
+
+## Answers to the builder's questions (orchestrator, 2026-12-05)
+1. "Asked well" needs a one-to-one match: each gold reading must match a different offered candidate. One candidate whose extra columns happen to match two gold readings counts for only one of them.
+2. An in-schema `clarified` is not a refusal: it does not count toward the false-refusal rate, and it is not attempted for coverage. It appears only in its own "asked instead of answering" rate. Execution accuracy's denominator stays all in_schema items, so a clarified item is simply not right.
