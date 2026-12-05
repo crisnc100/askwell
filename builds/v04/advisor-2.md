@@ -1,10 +1,10 @@
 ## 1. SCOPE VERDICT
 
-**Over-built** — an ordered list of 14 operations is a query language the model must program, yet 18 of the 19 closable hard questions fit one fixed order. The direction also lacks the two things that protect the result: a check that keeps wrong answers under 5%, and protection for the 62 already right.
+**Over-built** — an ordered list of 14 operations is a query language the model must program, yet 18 of the 19 closable difficult questions fit one fixed order. The direction also lacks the two things that protect the result: a check that keeps wrong answers under 5%, and protection for the 62 already right.
 
 ## 2. ADVISORY
 
-**Decision 1: what closes the hard tier.** I classified all 27 hard gold SQLs by the new capabilities each needs.
+**Decision 1: what closes the difficult tier.** I classified all 27 difficult gold SQLs by the new capabilities each needs.
 
 | New capabilities needed | Count | Questions |
 |---|---|---|
@@ -15,7 +15,7 @@
 
 What each capability buys among the 19 closable:
 
-| Capability | Hard questions | Verdict |
+| Capability | Difficult questions | Verdict |
 |---|---|---|
 | Keep-zero | 5, plus medium h3-037, 050, 060 | Round one |
 | Metric arithmetic | 5 | Round one |
@@ -29,9 +29,9 @@ What each capability buys among the 19 closable:
 | "Every related row has" | 1 | Round two |
 | Computed buckets | 0 (medium h3-058 only) | Cut |
 
-- **Round one makes 13 hard questions expressible; all ten make 19.** The last four capabilities buy six questions between them.
+- **Round one makes 13 difficult questions expressible; all ten make 19.** The last four capabilities buy six questions between them.
 - **Expressible ceiling:** 79/96 with round one, 85/96 with all ten.
-- **Realistic on v0.3 as seen:** 72–78. This is my estimate, assuming half to two-thirds of expressible hard questions convert; one-shot with free SQL gets only 15 of 27.
+- **Realistic on v0.3 as seen:** 72–78. This is my estimate, assuming half to two-thirds of expressible difficult questions convert; one-shot with free SQL gets only 15 of 27.
 - **Realistic on a blind v0.4 of the same mix:** 68–74. ADR-008 predicted 70–82% and measured 64.6%.
 - **Level with one-shot's 78 is the best case on Haiku.**
 
@@ -55,7 +55,7 @@ What each capability buys among the 19 closable:
    - I simulated this on the v0.3 trial outcomes: wrong per run falls from 2.67 to 1.33, and wrong among answered from 4.1% to 2.2%, for one right answer lost.
    - One of the remaining 1.33 is the h3-065 row-cap artifact.
    - The sample is small (five real wrong trials), so treat this as direction, not a rate.
-   - Without the rule, the hard tier needs about 90% precision to stay under 5% at roughly 78 answered; with it, about 80%.
+   - Without the rule, the difficult tier needs about 90% precision to stay under 5% at roughly 78 answered; with it, about 80%.
    - Cost doubles to about $0.0014 per question; run in parallel, latency stays near today's.
 
 3. **Raise `max_tokens` for the second pass** (`askwell/config.py:118`, 1,024). h3-091 was cut off in every trial, and 10 of 381 calls overall (`docs/adr/ADR-008-accuracy-v03.md:234`). Longer forms will hit this more.
@@ -88,7 +88,7 @@ What each capability buys among the 19 closable:
 3. **Second-pass skeleton, keep-zero, metric arithmetic, three-field computed value (h3-063).**
 4. **Share of group total and rank within group.** Reuse the existing tie rule (`tied_at_cutoff`), or ties will produce wrong answers as ho-028 did.
 5. **Grouped percentile and grouping on `per`.** Hand-build the percentile so SQLite and Postgres agree, as median does.
-6. **Checkpoint.** Start round two only if at least half the expressible hard questions convert on v0.3 as seen. If not, the model is the limit, not the grammar.
+6. **Checkpoint.** Start round two only if at least half the expressible difficult questions convert on v0.3 as seen. If not, the model is the limit, not the grammar.
 7. **Freeze, then run v0.4 paired.** Run main, the final code and one-shot together, with predictions written first.
 
 Gate each PR per ADR-008 on v0.3 as seen and the CSV per-database rule.
@@ -99,8 +99,8 @@ Gate each PR per ADR-008 on v0.3 as seen and the CSV per-database rule.
 
 1. **Must Askwell beat one-shot's 78, and if so may the second pass use a stronger model than Haiku?** ADR-004:134 says never step up, and Haiku is covered by plan credits. Recommended: allow one tier up for the second pass only, measured beside Haiku on v0.3 as seen before the freeze. Haiku alone likely ends level with one-shot at best.
 
-2. **Is "the AI fills a form" the claim to defend, or is "the AI writes a checked plan" acceptable?** Recommended: the form, so fixed slots. It costs one hard question (h3-076).
+2. **Is "the AI fills a form" the claim to defend, or is "the AI writes a checked plan" acceptable?** Recommended: the form, so fixed slots. It costs one difficult question (h3-076).
 
-3. **Does v0.4 keep 27 hard of 96, with ambiguous questions added on top?** Recommended: yes, keep 36/33/27 and add about 10 ambiguous as their own row. The paired run makes the gain honest under any mix, but a lighter mix after 0/27 will read as steering.
+3. **Does v0.4 keep 27 difficult of 96, with ambiguous questions added on top?** Recommended: yes, keep 36/33/27 and add about 10 ambiguous as their own row. The paired run makes the gain honest under any mix, but a lighter mix after 0/27 will read as steering.
 
 4. **Does a direct answer to an ambiguous question, using one valid reading, count toward the 5% wrong limit?** Recommended: no. Report it as "answered without asking"; only a reading outside the gold list counts as wrong.

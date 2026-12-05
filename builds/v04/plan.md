@@ -14,7 +14,7 @@ Askwell answers far more real business questions correctly, while keeping its br
 - "The AI fills a form": fixed optional slots, with code owning the order of operations. Not an ordered list of steps.
 - The 5% wrong limit applies to Askwell's answers.
 - The demo stays on Haiku. The results study may show other models as their own rows.
-- v0.4 held-out keeps 36 easy, 33 medium and 27 hard realistic business questions, plus about 10 ambiguous ones scored on their own row. It is written blind and stays sealed until the code freezes. v0.3 held-out becomes "seen".
+- v0.4 held-out keeps 36 easy, 33 medium and 27 difficult realistic business questions, plus about 10 ambiguous ones scored on their own row. It is written blind and stays sealed until the code freezes. v0.3 held-out becomes "seen".
 - Answering an ambiguous question with one valid reading is reported as "answered without asking", not as wrong. Only a reading outside the gold list counts as wrong.
 
 ## Design (from the advisor's two reads: advisor-1.md, advisor-2.md)
@@ -23,7 +23,7 @@ Askwell answers far more real business questions correctly, while keeping its br
 2. **Two fills must agree.** On the second pass, two independent fills run in parallel, and code compares their rows. If they agree, Askwell answers. If they disagree, Askwell asks the user which reading they meant, rendering both readings in code.
 3. **New form slots** (optional; code applies them in a fixed order: pre-aggregate, group and metrics, window columns, arithmetic on named columns, filter, order, limit):
    - Round one: keep-zero related counts and sums; metric arithmetic; share of group total; rank or top-n within group (with the existing tie rule); grouped percentile; grouping on top of `per`; three-field computed value.
-   - Round two, only if round one converts at least half of the newly expressible hard questions on v0.3-as-seen: running total, previous row, compare to group average, "every related row has".
+   - Round two, only if round one converts at least half of the newly expressible difficult questions on v0.3-as-seen: running total, previous row, compare to group average, "every related row has".
    - Cut: computed buckets.
 4. **The second pass gets more output tokens** than the current 1,024.
 5. **Scorer:** a new `clarified` outcome and an `ambiguous` gold category, each with its own row; a clarify rate capped in advance.

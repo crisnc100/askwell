@@ -4,9 +4,9 @@
 
 ## 2. ADVISORY
 
-**The gap is entirely the hard tier.** Split `evals/reports/v03-holdout.json` by difficulty (right in most trials):
+**The gap is entirely the difficult tier.** Split `evals/reports/v03-holdout.json` by difficulty (right in most trials):
 
-| | Easy (36) | Medium (33) | Hard (27) |
+| | Easy (36) | Medium (33) | Difficult (27) |
 |---|---|---|---|
 | Askwell | 35 | 27 | 0 |
 | One-shot | 63 of 69 combined | | 15 |
@@ -26,14 +26,14 @@ On easy and medium, Askwell is level with one-shot (62 against 63 of 69). Put th
 | Previous row | None; h3-076 and 086 each need more | Cut |
 | First-ever | None; h3-074 and 088 each need more | Cut |
 
-- **Ceiling:** the four kept features reach 9 questions on a set they were designed from. The other 19 hard questions need ranks within groups, running totals, percentiles, self-joins and similar, which no listed feature covers.
+- **Ceiling:** the four kept features reach 9 questions on a set they were designed from. The other 19 difficult questions need ranks within groups, running totals, percentiles, self-joins and similar, which no listed feature covers.
 - **Track record:** v0.3 predicted at least 70% and got 64.6% (`docs/adr/ADR-008-accuracy-v03.md:208`).
 - **The brief is stale on v4:** a live one-trial run of interpret-v4 on the v0.3 held-out set exists at `ledgerline-two-step/evals/runs/two-step-final-fieldservice-v03-seen/` (`builds/two-step/report.md:29`). It scored 61/96 right, 3/64 wrong, 24/24 refusals, so median and two-step gained nothing.
 - **Growth has a cost:** in that run h3-041, right in 3 of 3 on v3, was refused with a reason that cites the new `per` stage.
 
 **The fallback is the only route to "much higher", and it probably breaks 5%.** Askwell's refusal is the router, so the existing one-shot recordings already simulate an unguarded fallback:
 
-- On the 95 trials Askwell refused, one-shot was right in 58 (medium 12/14, hard 46/81). The question-level ceiling is 82/96.
+- On the 95 trials Askwell refused, one-shot was right in 58 (medium 12/14, difficult 46/81). The question-level ceiling is 82/96.
 - The other 37 are wrong or errored; the report does not split them. From the totals (19 wrong, 33 errors overall), between 4 and 19 are wrong.
 - That gives a blended wrong rate of 4.7% to 10.0%. Staying at or below 5% needs at most 4 wrong, the best case of the range.
 - I could not measure the split: Postgres cannot start in this sandbox and Docker is denied.
@@ -58,7 +58,7 @@ Go on the fallback only if this shows a route to at most 4 wrong among the answe
 **v0.4 held-out set: right approach, three changes.**
 
 1. Write and hash it now as pending (`evals/gold/README.md:46-50`), but do not run or read it until the code freezes. Then run main and the final code together, paired, as ADR-008 did. Reading it per PR makes it a tuning set; gate each PR on v0.3, the seen sets and the Spider rule.
-2. Reuse the v0.3 brief, writer and procedure unchanged (`evals/gold/CHANGELOG.md:34-35`), with the same 96/12/12 and 36/33/27 mix. Rebalancing after seeing 0/27 on hard would be steering the benchmark. Add one rule: an unordered answer stays under the 1,000-row cap, which is what mis-scored h3-065.
+2. Reuse the v0.3 brief, writer and procedure unchanged (`evals/gold/CHANGELOG.md:34-35`), with the same 96/12/12 and 36/33/27 mix. Rebalancing after seeing 0/27 on difficult would be steering the benchmark. Add one rule: an unordered answer stays under the 1,000-row cap, which is what mis-scored h3-065.
 3. Add `holdout-v03.jsonl` to the overlap checker's seen list (`scripts/check_holdout.py:42-43`); it currently lists only the two older sets.
 
 Report v0.3 as seen from now on, by the precedent at `docs/adr/ADR-008-accuracy-v03.md:46`. 120 questions is enough for the paired before/after test; it is too few to certify the fallback tier's wrong rate alone, which is why Step 0 pools every existing set.
@@ -80,8 +80,8 @@ Report v0.3 as seen from now on, by the precedent at `docs/adr/ADR-008-accuracy-
 
 1. **Will you change "a model never writes the SQL" to "never writes the SQL for a checked answer"?** Recommended: yes, but only as a separately labelled and separately reported tier, and only if Step 0 passes. Otherwise ship the four grammar features and accept about 70.
 
-2. **Does the 5% ceiling apply to all answers together, or to the checked tier only?** Recommended: hard gate at 5% on the checked tier. Give the draft tier its own published rate and a ceiling fixed in advance at 10%. The headline shows both counts, such as "66 checked, 80 with drafts".
+2. **Does the 5% ceiling apply to all answers together, or to the checked tier only?** Recommended: difficult gate at 5% on the checked tier. Give the draft tier its own published rate and a ceiling fixed in advance at 10%. The headline shows both counts, such as "66 checked, 80 with drafts".
 
-3. **Keep the v0.4 difficulty mix identical, knowing 27 hard questions hold the number down?** Recommended: yes, identical, and report by tier. A friendlier mix would raise the number with no code change and would not survive a careful reader.
+3. **Keep the v0.4 difficulty mix identical, knowing 27 difficult questions hold the number down?** Recommended: yes, identical, and report by tier. A friendlier mix would raise the number with no code change and would not survive a careful reader.
 
-4. **May the fallback call use a stronger model than Haiku?** Recommended: not for the first measurement, so the comparison with the one-shot baseline stays same-model. Add it later as its own reported row if the hard tier is still short.
+4. **May the fallback call use a stronger model than Haiku?** Recommended: not for the first measurement, so the comparison with the one-shot baseline stays same-model. Add it later as its own reported row if the difficult tier is still short.
