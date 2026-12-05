@@ -5,9 +5,8 @@
   "response": "real"
  },
  "x1": {
-  "status": "rejected",
-  "reason": "The file is synthetic test data Cristian generated himself (synthetic_dealer_purchase_orders.csv; he called it 'fake data' when uploading it). The earlier commits hold two aggregate numbers of that made-up data, which he typed into the session himself, plus a temp path. Nothing private or real is disclosed. Rewriting the branch history would invalidate the review record for no protection; the current tree is clean so the numbers don't spread further.",
-  "response": "wrong",
-  "evidence": "builds/two-step/brief.md:7"
+  "status": "deferred",
+  "reason": "Earlier unpushed commits on this branch still hold two aggregate figures, a row count and a temp path from Cristian's own synthetic test file (made-up dealer orders he generated and called fake data). Nothing real or private; the current tree is clean (3982288). Removing it needs a history rewrite that would void this review record. Cristian decides at merge: squash-merge drops nothing from the branch, so if he wants the figures gone from GitHub, delete the branch after merging.",
+  "fix": "Squash-merge and delete the branch, or rewrite the branch before pushing and re-review."
  }
 }
