@@ -1,18 +1,112 @@
-{"rows":[
-{"behavior":"Median aggregate and two-step per stage in intents, validation and SQL, with switches","files":["askwell/core/features.py","askwell/core/intent.py","askwell/core/validate.py","askwell/core/sqlbuild.py"],"docs":[
-{"path":"README.md","claims":[
-{"claim":"median is an ungrouped summary aggregate; null values skipped","at":"askwell/core/sqlbuild.py:538"},
-{"claim":"median by group, with distinct or metric where, is refused as median_misuse","at":"askwell/core/validate.py:1226"},
-{"claim":"a ratio of a median is refused","at":"askwell/core/validate.py:1432"},
-{"claim":"per has group_by, metrics, having in a summary","at":"askwell/core/intent.py:129"},
-{"claim":"per cannot be used with outer group_by, having, order_by or limit (per_misuse)","at":"askwell/core/validate.py:735"},
-{"claim":"outer metrics count groups or sum/avg/min/max/median a per alias","at":"askwell/core/validate.py:1380"},
-{"claim":"rows with a blank group key are dropped inside per","at":"askwell/core/sqlbuild.py:845"},
-{"claim":"median and two_step are switches in ASKWELL_FEATURES_OFF","at":"askwell/core/features.py:28"}]},
-{"path":"docs/adr/ADR-009-two-step-median.md","claims":[{"claim":"ADR records the design and gate (already written, checked against code)","at":"askwell/core/sqlbuild.py:771"}]},
-{"path":"docs/adr/README.md","claims":[{"claim":"index lists ADR-009","at":"docs/adr/README.md:23"}]}]},
-{"behavior":"Interpret prompt is v4 with two-step and median rules and examples","files":["askwell/pipeline/prompt.py"],"docs":[
-{"path":"README.md","claims":[{"claim":"committed recordings use prompt interpret-v4","at":"askwell/pipeline/prompt.py:22"}]},
-{"path":"docs/rerecord.md","claims":[{"claim":"committed replay report is one trial of the current prompt interpret-v4","at":"askwell/pipeline/prompt.py:22"}]}]},
-{"behavior":"Trace explains both steps and recorded front-page answer re-recorded","files":["web/src/trace.ts","web/src/recorded-answer.json"],"none":"the trace text is the UI itself; the README describes behaviour of the grammar, not the trace wording, and no doc quotes it"}
-]}
+{
+  "rows": [
+    {
+      "behavior": "Median aggregate and two-step per stage in intents, validation and SQL, with switches",
+      "files": [
+        "askwell/core/features.py",
+        "askwell/core/intent.py",
+        "askwell/core/validate.py",
+        "askwell/core/sqlbuild.py"
+      ],
+      "docs": [
+        {
+          "path": "README.md",
+          "claims": [
+            {
+              "claim": "median is an ungrouped summary aggregate; null values skipped",
+              "at": "askwell/core/sqlbuild.py:538"
+            },
+            {
+              "claim": "median by group, with distinct or metric where, is refused as median_misuse",
+              "at": "askwell/core/validate.py:1226"
+            },
+            {
+              "claim": "a ratio of a median is refused",
+              "at": "askwell/core/validate.py:1432"
+            },
+            {
+              "claim": "per has group_by, metrics, having in a summary",
+              "at": "askwell/core/intent.py:129"
+            },
+            {
+              "claim": "per cannot be used with outer group_by, having, order_by or limit (per_misuse)",
+              "at": "askwell/core/validate.py:735"
+            },
+            {
+              "claim": "outer metrics count groups or sum/avg/min/max/median a per alias",
+              "at": "askwell/core/validate.py:1380"
+            },
+            {
+              "claim": "rows with a blank group key are dropped inside per",
+              "at": "askwell/core/sqlbuild.py:845"
+            },
+            {
+              "claim": "median and two_step are switches in ASKWELL_FEATURES_OFF",
+              "at": "askwell/core/features.py:28"
+            }
+          ]
+        },
+        {
+          "path": "docs/adr/ADR-009-two-step-median.md",
+          "claims": [
+            {
+              "claim": "ADR records the design and gate (already written, checked against code)",
+              "at": "askwell/core/sqlbuild.py:771"
+            }
+          ]
+        },
+        {
+          "path": "docs/adr/README.md",
+          "claims": [
+            {
+              "claim": "index lists ADR-009",
+              "at": "docs/adr/README.md:23"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "behavior": "Interpret prompt is v4 with two-step and median rules and examples",
+      "files": [
+        "askwell/pipeline/prompt.py"
+      ],
+      "docs": [
+        {
+          "path": "README.md",
+          "claims": [
+            {
+              "claim": "committed recordings use prompt interpret-v4",
+              "at": "askwell/pipeline/prompt.py:22"
+            }
+          ]
+        },
+        {
+          "path": "docs/rerecord.md",
+          "claims": [
+            {
+              "claim": "committed replay report is one trial of the current prompt interpret-v4",
+              "at": "askwell/pipeline/prompt.py:22"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "behavior": "Trace explains both steps and recorded front-page answer re-recorded",
+      "files": [
+        "web/src/trace.ts",
+        "web/src/recorded-answer.json"
+      ],
+      "none": "the trace text is the UI itself; the README describes behaviour of the grammar, not the trace wording, and no doc quotes it"
+    },
+    {
+      "behavior": "Re-recorded Askwell answers for the interpret-v4 prompt and schema",
+      "files": [
+        "evals/recordings/interpret.jsonl",
+        "evals/recordings/eval/fieldservice/ledgerline.jsonl"
+      ],
+      "none": "Recorded model answers are data; docs/rerecord.md and README Results describe how they are made and what the v4 run measured."
+    }
+  ]
+}
