@@ -1,2 +1,13 @@
-{"s1":{"status":"fixed","reason":"3982288 removes every value, count, row count and path derived from Cristian's test file from the current tree; git grep finds none."},
- "x1":{"status":"rejected","reason":"The file is synthetic test data Cristian generated himself (synthetic_dealer_purchase_orders.csv; he called it 'fake data' when uploading it). The earlier commits hold two aggregate numbers of that made-up data, which he typed into the session himself, plus a temp path. Nothing private or real is disclosed. Rewriting the branch history would invalidate the review record for no protection; the current tree is clean so the numbers don't spread further."}}
+{
+ "s1": {
+  "status": "fixed",
+  "reason": "3982288 removes every value, count, row count and path derived from Cristian's test file from the current tree; git grep finds none.",
+  "response": "real"
+ },
+ "x1": {
+  "status": "rejected",
+  "reason": "The file is synthetic test data Cristian generated himself (synthetic_dealer_purchase_orders.csv; he called it 'fake data' when uploading it). The earlier commits hold two aggregate numbers of that made-up data, which he typed into the session himself, plus a temp path. Nothing private or real is disclosed. Rewriting the branch history would invalidate the review record for no protection; the current tree is clean so the numbers don't spread further.",
+  "response": "wrong",
+  "evidence": "builds/two-step/brief.md:7"
+ }
+}
