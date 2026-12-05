@@ -167,6 +167,13 @@
         "askwell/bench/items.py"
       ],
       "none": "internal plumbing; the gold README documents the readings format"
+    },
+    {
+      "behavior": "the fieldservice seed analyzes its tables so a fresh seed gives stable query plans",
+      "files": [
+        "askwell/fieldservice/seed.py"
+      ],
+      "none": "test and CI determinism; the code comment at the ANALYZE call says why"
     }
   ]
 }
