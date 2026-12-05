@@ -1,0 +1,165 @@
+{
+  "rows": [
+    {
+      "behavior": "ambiguous gold category and item format",
+      "files": [
+        "askwell/gold.py"
+      ],
+      "docs": [
+        {
+          "path": "evals/gold/README.md",
+          "claims": [
+            {
+              "claim": "ambiguous items have gold_sql null, ordered false, refusal_reason null",
+              "at": "askwell/gold.py:64"
+            },
+            {
+              "claim": "two or three readings, each with description, gold_sql, ordered",
+              "at": "askwell/gold.py:70"
+            },
+            {
+              "claim": "only ambiguous items may have readings",
+              "at": "askwell/gold.py:55"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "behavior": "clarified outcome and per-category scoring",
+      "files": [
+        "askwell/bench/run.py",
+        "askwell/bench/metrics.py",
+        "askwell/bench/systems.py",
+        "askwell/bench/paired.py",
+        "askwell/bench/report.py"
+      ],
+      "docs": [
+        {
+          "path": "evals/gold/README.md",
+          "claims": [
+            {
+              "claim": "clarified recorded with each offer's rows",
+              "at": "askwell/bench/run.py:208"
+            },
+            {
+              "claim": "in_schema clarified is not attempted, not a false refusal, has its own rate",
+              "at": "askwell/bench/metrics.py:116"
+            },
+            {
+              "claim": "asked_instead_of_answering_rate only appears when clarified or ambiguous items exist",
+              "at": "askwell/bench/metrics.py:138"
+            },
+            {
+              "claim": "refusal categories count only out_of_schema and should_refuse",
+              "at": "askwell/bench/metrics.py:115"
+            },
+            {
+              "claim": "rows matching any one reading is answered_without_asking",
+              "at": "askwell/bench/metrics.py:67"
+            },
+            {
+              "claim": "rows matching no reading is wrong",
+              "at": "askwell/bench/metrics.py:69"
+            },
+            {
+              "claim": "asked_well needs a one-to-one reading match",
+              "at": "askwell/bench/metrics.py:70"
+            },
+            {
+              "claim": "ambiguous items have their own table and are skipped in misses and paired comparison",
+              "at": "askwell/bench/report.py:242"
+            },
+            {
+              "claim": "paired comparison skips ambiguous",
+              "at": "askwell/bench/paired.py:80"
+            }
+          ]
+        },
+        {
+          "path": "docs/adr/ADR-006-benchmark-methodology.md",
+          "claims": [
+            {
+              "claim": "clarified is its own outcome, not refused or wrong",
+              "at": "askwell/bench/run.py:208"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "behavior": "check_holdout seen sets, ambiguous checks, row cap, counts",
+      "files": [
+        "scripts/check_holdout.py"
+      ],
+      "docs": [
+        {
+          "path": "evals/gold/README.md",
+          "claims": [
+            {
+              "claim": "v0.3 held-out among seen sets",
+              "at": "scripts/check_holdout.py:42"
+            },
+            {
+              "claim": "default counts 96,12,12,10",
+              "at": "scripts/check_holdout.py:48"
+            },
+            {
+              "claim": "counts accepts three or four numbers",
+              "at": "scripts/check_holdout.py:314"
+            },
+            {
+              "claim": "readings must differ",
+              "at": "scripts/check_holdout.py:232"
+            },
+            {
+              "claim": "unordered over row cap flagged",
+              "at": "scripts/check_holdout.py:252"
+            },
+            {
+              "claim": "row cap is 1,000",
+              "at": "askwell/core/executor.py:41"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "behavior": "v0.4 held-out sealed as pending",
+      "files": [
+        "evals/gold/MANIFEST.json"
+      ],
+      "docs": [
+        {
+          "path": "evals/gold/README.md",
+          "claims": [
+            {
+              "claim": "hash only under pending, revision 9",
+              "at": "evals/gold/MANIFEST.json:3"
+            },
+            {
+              "claim": "promote refuses a differing hash",
+              "at": "evals/gold/manifest.py:106"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "behavior": "model-selection refusal gate",
+      "files": [
+        "scripts/select_model.py"
+      ],
+      "none": "Gate logic follows the REFUSAL_CATEGORIES constant; README Scoring already defines refusal categories."
+    },
+    {
+      "behavior": "report schema and results page",
+      "files": [
+        "askwell/bench/report_schema.py",
+        "evals/report.schema.json",
+        "web/src/results.ts"
+      ],
+      "none": "Schema is generated from report_schema.py and the page shows nothing new; the README Scoring section names the fields."
+    }
+  ]
+}

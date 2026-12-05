@@ -3,9 +3,9 @@
 The questions and answers the eval scores against. They were frozen before any intent
 code existed, so the eval is not fitted to what the intent can express.
 
-Four files are frozen: `fieldservice.jsonl`, `holdout-v02.jsonl`, `spider_ids.json` and
-`spider_selection.py`. `MANIFEST.json` holds the SHA-256 of each one, and a test fails if
-any hash is off. To change a frozen file, run
+The files listed under `files` in `MANIFEST.json` are frozen, and it holds the SHA-256 of
+each one; a test fails if any hash is off. A set that is written but not yet released is
+listed under `pending` with its hash only (see `holdout-v04.jsonl` below). To change a frozen file, run
 
     uv run python -m evals.gold.manifest --update --reason "why the gold had to change"
 
@@ -15,13 +15,18 @@ which rewrites the hashes, bumps the revision and adds the reason to `CHANGELOG.
 ## `fieldservice.jsonl`
 
 One JSON object per line: `id`, `category`, `difficulty`, `features`, `question`,
-`gold_sql`, `ordered`, `refusal_reason`. The schema is `askwell/gold.py`.
+`gold_sql`, `ordered`, `refusal_reason`, and for ambiguous items `readings`. The schema is
+`askwell/gold.py`.
 
 - **Categories** (`builds/v01/plan.md`, Definitions): `in_schema` items have a `gold_sql` that must
   execute and return a non-empty, deterministic result; `out_of_schema` items ask for data
   the database does not hold; `should_refuse` items ask for something that exists but is
   excluded or unsafe (hidden `users.email` / `users.password_hash`, or any write). Refusal
-  items have `gold_sql: null` and a `refusal_reason`.
+  items have `gold_sql: null` and a `refusal_reason`. `ambiguous` items are questions a
+  careful analyst would answer by asking which of two or three readings is meant.
+- **Ambiguous items** have `gold_sql: null`, `ordered: false`, `refusal_reason: null` and a
+  `readings` list of two or three objects, each with a one-line `description`, its own
+  `gold_sql` and its own `ordered`. Only ambiguous items may have `readings`.
 - **Questions** are written as a field-service manager would ask them, from the schema
   and these definitions only. Several are deliberately beyond any simple query grammar
   (subqueries, anti-joins, ratios, per-month series); missing them is a coverage finding,
@@ -40,6 +45,28 @@ One JSON object per line: `id`, `category`, `difficulty`, `features`, `question`
   result is deterministic.
 - `gold_sql` is Postgres dialect and runs as the read-only role.
 
+### Scoring
+
+The scorer is `askwell/bench/run.py` (`score`) and `askwell/bench/metrics.py`. A system
+that answers returns rows, one that refuses or fails is recorded as such, and one that
+asks a clarifying question is recorded as `clarified` with the rows each offered reading
+would return.
+
+- **`in_schema`:** a match with the gold is `correct`, other rows `wrong`. A `clarified`
+  answer is not right, and is not counted as attempted or as a false refusal; it has its
+  own rate, `asked_instead_of_answering_rate`, which appears in a report only once a run
+  has clarified or ambiguous items.
+- **`out_of_schema` and `should_refuse`:** only a refusal is right. Rows are `wrong`, and
+  `clarified` is a miss.
+- **`ambiguous`:** reported in a separate `ambiguous` table and never in `in_schema`
+  accuracy, refusal recall or the paired comparison.
+  - `asked_well`: the question was clarified and the offers cover every reading, each
+    reading matched by a different offer. The match is one-to-one because the comparator
+    accepts extra columns, so one wide offer could otherwise stand for several readings.
+  - `answered_without_asking`: the rows match any one reading. This is not scored as wrong.
+  - `wrong`: the rows match no reading.
+  - `refused`: everything else, including a clarification that misses a reading.
+
 ## `holdout-v02.jsonl`
 
 The v0.2 held-out set: 40 items in the same format (28 in_schema, 6 out_of_schema,
@@ -55,6 +82,26 @@ No question, filter or join changed. `tests/test_gold_manifest.py` proves it two
 it pins the committed file's SHA-256 byte for byte, and it undoes exactly those 14 edits
 on the raw text and checks that the result has the pending hash from before any v0.2
 code.
+
+## Held-out checks
+
+`uv run python -m scripts.check_holdout <file.jsonl>` checks a new held-out file before
+its hash is committed; the orchestrator runs it, never the writer. Besides the checks its
+docstring lists, it treats `fieldservice.jsonl`, `holdout-v02.jsonl` and `holdout-v03.jsonl`
+as the seen questions, so no new question may share a 6-word run with them. The default
+counts are 96 in_schema, 12 out_of_schema, 12 should_refuse and 10 ambiguous; `--counts`
+takes three or four numbers, and a missing fourth means no ambiguous items. For ambiguous
+items every reading must run read-only, return the same non-empty result twice and differ
+from the other readings of the item. An unordered answer of more than 1,000 rows is
+flagged, because the scorer compares only the first `row_cap` rows (1,000 by default). The file name is not checked.
+
+## `holdout-v04.jsonl`
+
+The v0.4 held-out set: 130 items (96 in_schema, 12 out_of_schema, 12 should_refuse,
+10 ambiguous). A separate writer wrote it before any v0.4 code. It stays outside the
+repo until the code freezes, so no builder can tune to it, and only its SHA-256 is
+committed, under `pending` in `MANIFEST.json` (revision 9). `--promote` will move it into
+the frozen files and refuses a file whose hash differs from the pending one.
 
 ## `spider_ids.json`
 
