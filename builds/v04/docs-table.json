@@ -160,6 +160,13 @@
         "web/src/results.ts"
       ],
       "none": "Schema is generated from report_schema.py and the page shows nothing new; the README Scoring section names the fields."
+    },
+    {
+      "behavior": "eval items carry an ambiguous item's readings",
+      "files": [
+        "askwell/bench/items.py"
+      ],
+      "none": "internal plumbing; the gold README documents the readings format"
     }
   ]
 }
