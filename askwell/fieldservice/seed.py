@@ -390,12 +390,20 @@ def load(engine: Engine, dataset: Dataset, ro_role: str | None = "askwell_ro") -
             rows = dataset.tables[table.name]
             for chunk in _chunks(rows, 2000):
                 conn.execute(table.insert(), list(chunk))
-        if engine.dialect.name == "postgresql" and ro_role is not None:
+        if conn.dialect.name != "postgresql":
+            return
+        if ro_role is not None:
             exists = conn.execute(
                 text("SELECT 1 FROM pg_roles WHERE rolname = :r"), {"r": ro_role}
             ).first()
             if exists:
                 _grant_readonly(conn, ro_role)
+        # Replay needs planner statistics before autovacuum has a chance to collect them.
+        tables = ", ".join(
+            conn.dialect.identifier_preparer.format_table(table)
+            for table in schema.TABLES_IN_LOAD_ORDER
+        )
+        conn.exec_driver_sql(f"ANALYZE {tables}")
 
 
 def _grant_readonly(conn: Connection, ro_role: str) -> None:
