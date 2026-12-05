@@ -14,3 +14,8 @@ How to wait: foreground with long timeouts.
 One commit. Never push.
 
 Before your last commit, list each check, guard, rule or output you added or changed. For each, name every other path that reaches the same data or state (other entry points, early returns, feature switches, other callers, the same pattern elsewhere) and the code that consumes it. Mark each: applied; not needed, with the reason; or not handled. Fix what is inside this brief's scope and report the rest. Do this once and put the list in your report.
+
+## Orchestrator's answer (after your report: fs-019's recorded one-shot query ties North/South at 90 and the planner's pick depends on whether table statistics exist)
+Goal: a freshly seeded database gives the same planner statistics every time, so the replay is stable on CI and locally, and the committed report (35/43) reproduces.
+Suggestion: the seed step runs ANALYZE on the seeded tables at its end (every path that seeds fieldservice for the gate or tests: `askwell seed`, the pg_seeded fixture or whatever it calls). Keep the pytest assertion. Add a test that a fresh seed followed by the replay gives the committed report, or that the seed leaves statistics in place (pg_stat_user_tables / pg_class.reltuples), whichever is reliable. Don't change the recorded query or the committed report.
+This is an approved change to non-test code. Say before building if you see a problem with it.
