@@ -270,6 +270,12 @@ pre {
   line-height: 1.55;
   white-space: pre-wrap;
 }
+.field-values {
+  margin-bottom: 6px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
 .prompt {
   max-height: 360px;
   overflow-y: auto;

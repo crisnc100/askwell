@@ -233,6 +233,7 @@ def field_rows(registry: Registry, info: FieldInfo, edits: Edits) -> list[dict[s
                     "header": info.headers.get(key, name),
                     "type": fdef.type,
                     "hidden": fdef.hidden,
+                    "is_key": _is_key(applied, slug, name),
                     "auto_hidden": key in info.auto_hidden,
                     "description": fdef.description,
                     "values": info.values.get(key, []),
