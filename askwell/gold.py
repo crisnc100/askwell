@@ -8,6 +8,7 @@ from typing import Literal, Self
 from pydantic import BaseModel, ConfigDict, model_validator
 
 Category = Literal["in_schema", "out_of_schema", "should_refuse", "ambiguous"]
+REFUSAL_CATEGORIES = ("out_of_schema", "should_refuse")
 Difficulty = Literal["easy", "medium", "hard"]
 Feature = Literal["join", "group", "having", "date", "distinct", "order_limit"]
 

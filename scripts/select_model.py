@@ -17,6 +17,7 @@ from typing import Any
 
 from askwell.bench import report as report_module
 from askwell.bench import run as run_module
+from askwell.gold import REFUSAL_CATEGORIES
 from askwell.llm.providers import ANTHROPIC_PREFIX
 
 MAX_UNREADABLE = 0.02
@@ -62,7 +63,7 @@ def candidates(records: list[dict[str, Any]]) -> list[Candidate]:
     out: list[Candidate] = []
     for model, rows in by_model.items():
         answerable = [r for r in rows if r["category"] == "in_schema"]
-        refusal_items = [r for r in rows if r["category"] != "in_schema"]
+        refusal_items = [r for r in rows if r["category"] in REFUSAL_CATEGORIES]
         out.append(
             Candidate(
                 model=model,

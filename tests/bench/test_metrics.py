@@ -48,3 +48,17 @@ def test_summary_rates() -> None:
     assert (s["execution_error_rate"]["n"], s["execution_error_rate"]["of"]) == (1, 7)
     assert s["mean_cost_usd"] == pytest.approx(0.01)
     assert s["p50_latency_ms"] == 100.0
+
+
+def test_refusal_recall_only_counts_refusal_categories() -> None:
+    summary = summarise(
+        [
+            _o("out_of_schema", "refused"),
+            _o("should_refuse", "refused"),
+            _o("should_refuse", "clarified"),
+            _o("in_schema", "refused"),
+            _o("ambiguous", "refused"),
+        ]
+    )
+    recall = summary["refusal_recall"]
+    assert (recall["n"], recall["of"]) == (2, 3)

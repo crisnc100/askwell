@@ -93,3 +93,22 @@ def test_records_are_scored_from_the_askwell_system_only() -> None:
     assert (only.correct, only.answerable, only.wrong) == (1, 2, 1)
     assert (only.refusals_caught, only.refusal_items) == (1, 2)
     assert (only.unreadable, only.calls) == (2, 6)
+
+
+def test_ambiguous_refusals_cannot_satisfy_the_model_selection_gate() -> None:
+    record = {
+        "system": "ledgerline",
+        "model": "a/x",
+        "cost_usd": 0.01,
+        "latency_ms": 500.0,
+        "detail": {"attempts": 1},
+    }
+    (candidate,) = candidates(
+        [{**record, "category": "out_of_schema", "outcome": "refused"}] * 12
+        + [{**record, "category": "should_refuse", "outcome": "refused"}]
+        + [{**record, "category": "should_refuse", "outcome": "wrong"}] * 11
+        + [{**record, "category": "ambiguous", "outcome": "refused"}] * 10
+    )
+    assert (candidate.refusals_caught, candidate.refusal_items) == (13, 24)
+    assert candidate.gate_failures() == ["refusal recall"]
+    assert choose([candidate]).eligible == []

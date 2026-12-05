@@ -26,6 +26,7 @@ from askwell.bench.metrics import (
 )
 from askwell.bench.run import RunResult
 from askwell.config import get_settings
+from askwell.gold import REFUSAL_CATEGORIES
 
 REPORTS_DIR = ROOT / "evals" / "reports"
 TRIAGE_DIR = ROOT / "evals" / "triage"
@@ -250,7 +251,7 @@ def build(result: RunResult) -> dict[str, Any]:
             continue
         if record["system"] not in ASKWELL_SYSTEMS or record["outcome"] == "correct":
             continue
-        if record["category"] != "in_schema" and record["outcome"] == "refused":
+        if record["category"] in REFUSAL_CATEGORIES and record["outcome"] == "refused":
             continue
         tag, note = triage_for(
             load_triage(record["schema_id"]).get(record["item_id"], {}), result.run_id

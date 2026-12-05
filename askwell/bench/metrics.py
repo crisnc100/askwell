@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from itertools import product
 from typing import Any, Literal
 
+from askwell.gold import REFUSAL_CATEGORIES
+
 Outcome = Literal["correct", "wrong", "refused", "error", "pending", "clarified"]
 AmbiguousOutcome = Literal["asked_well", "answered_without_asking", "wrong", "refused"]
 Z95 = 1.959963984540054
@@ -110,7 +112,7 @@ def summarise(outcomes: list[ItemOutcome]) -> dict[str, Any]:
     included = [o for o in outcomes if o.category != "ambiguous"]
     done = [o for o in included if o.outcome != "pending"]
     ins = [o for o in done if o.category == "in_schema"]
-    refusal_items = [o for o in done if o.category != "in_schema"]
+    refusal_items = [o for o in done if o.category in REFUSAL_CATEGORIES]
     attempted = [o for o in ins if o.outcome not in ("refused", "clarified")]
     correct = sum(o.outcome == "correct" for o in ins)
     answered = [o for o in done if o.outcome in ("correct", "wrong")]
