@@ -89,6 +89,9 @@ uv run python -m scripts.check_replay_report --write
 uv run python -m scripts.check_replay_report   # should print "reproduces"
 ```
 
+The committed report is one trial of the current prompt (`interpret-v4`). It is not the
+3-trial live run behind the README Results tables.
+
 ### Demo and API recordings
 
 The canned example questions (`config/schemas.yaml`) and the Spider init → ask test have
