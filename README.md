@@ -53,7 +53,7 @@ model answers; [Results](#results) has its measured accuracy.
 ## Results
 
 `http://localhost:8000/results/` shows how often Askwell is right, confidently wrong,
-and what it does when unsure, beside direct SQL writing. Fieldservice, live, 3 trials; a question counts as right when right in most:
+and what it does when unsure, beside direct SQL writing. Fieldservice, prompt `interpret-v3`, live, 3 trials, right in most:
 
 | | Askwell | One-shot |
 |---|---|---|
@@ -69,6 +69,8 @@ Untriaged Spider, wrong among answered:
 | student_transcripts_tracking | 12/44 | 10/39 | 9/37 |
 | tvshow | 6/48 | 0/39 | 3/34 |
 | world_1 | 6/42 | 6/36 | 4/26 |
+
+`interpret-v4` [replay](#evaluation) scored 41/43.
 
 *Held-out* questions came after the code froze; *seen* ones shaped it
 ([docs/failures/](docs/failures/README.md)).
@@ -283,7 +285,7 @@ row per period, one column per series. Each series is a metric counted or summed
 own date field, with its own `where`, and a `date_range` applies to each series by that
 field. [ADR-007](docs/adr/ADR-007-grammar-v02.md) explains why.
 
-Four more additions each have a switch (see `ASKWELL_FEATURES_OFF`):
+Six more additions each have a switch (see `ASKWELL_FEATURES_OFF`):
 - **Computed values** (`computed`): a metric, selected or filtered field can be
   `{op: multiply | subtract | add, left, right}` over two numeric fields, on the base
   entity or across many-to-one links.
@@ -299,6 +301,18 @@ Four more additions each have a switch (see `ASKWELL_FEATURES_OFF`):
   top-level filter of a `summary` or `row_list`, on a numeric field of the base entity,
   and every other filter must read the base entity alone, with no `has`; anything else
   would compare with a different set of rows, so it is refused (`vs_aggregate_scope`).
+- **Median** (`median`): `{agg: median, field}` in an ungrouped `summary`. It is the
+  middle value, or the average of the two middle values when the count is even; null
+  values are skipped. A median by group or period, a median with `distinct` or a
+  metric-level `where`, and a ratio of a median are refused (`median_misuse`).
+- **Two steps** (`two_step`): `per: {group_by, metrics, having}` in a `summary` first
+  computes one result per group, then the outer metrics sum up those groups. An outer
+  metric counts the groups, or takes the sum, average, minimum, maximum or median of a
+  `per` metric by its alias. Filters and the date range apply to the source rows. Rows
+  with a blank group key are dropped. `per` cannot hold another `per`, and the summary
+  takes no outer `group_by`, `having`, `order_by` or `limit` (`per_misuse`). "Median
+  order value" is a `per` over orders; "median order value by dealer" is refused for
+  now. [ADR-009](docs/adr/ADR-009-two-step-median.md) explains why.
 
 The validator (`askwell/core/validate.py`) checks an intent against the registry. It
 never raises for a bad intent; it returns typed errors such as `unknown_field`,
@@ -397,6 +411,11 @@ benchmark; its data is downloaded, never committed. See
 [evals/gold/README.md](evals/gold/README.md) and
 [ADR-006](docs/adr/ADR-006-benchmark-methodology.md).
 
+The Results tables are `interpret-v3`'s. The committed `interpret-v4` replay covers
+one trial on the seen fieldservice questions. It scored 41/43 right, with 1/42 wrong
+among answered and 24/24 correct refusals, meeting the 5% wrong-answer floor.
+([Replay report](evals/reports/replay-fieldservice.md))
+
 `askwell eval` scores Askwell against a *one-shot baseline*: the same model writes
 SQL directly from the schema, and that SQL runs read-only. In `--systems` and in reports,
 Askwell's system id is `ledgerline`, its name when the committed reports were recorded.
@@ -494,7 +513,7 @@ On the host:
    | `OPENROUTER_API_KEY` | Only if `ASKWELL_DEFAULT_MODEL` names an OpenRouter model. Give that key a credit limit on OpenRouter too. |
    | `ASKWELL_DAILY_SPEND_CAP_USD` | The most live answers may cost per UTC day, for example `1.00`. |
    | `ASKWELL_LIVE_ANSWERS_OFF` | `1` turns live answers off. Restart the app after changing it. |
-   | `ASKWELL_FEATURES_OFF` | Features to switch off, comma-separated: `link_roles`, `inferred_links`, `numeric_text`, `computed`, `durations`, `has`, `vs_aggregate`. Off, Askwell drafts, prompts and refuses as it did before that feature. `compose.prod.yaml` sets `link_roles`, which failed its gate (ADR-008). |
+   | `ASKWELL_FEATURES_OFF` | Features to switch off, comma-separated: `link_roles`, `inferred_links`, `numeric_text`, `computed`, `durations`, `has`, `vs_aggregate`, `median`, `two_step`. Off, Askwell drafts, prompts and refuses as it did before that feature. `compose.prod.yaml` sets `link_roles`, which failed its gate (ADR-008). |
 
    `compose.prod.yaml` also sets `ASKWELL_TRUST_PROXY=1`, because Caddy is the only
    client and it writes `X-Forwarded-For`. The image sets the database and data paths.

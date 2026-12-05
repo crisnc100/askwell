@@ -11,7 +11,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 IntentType = Literal["summary", "grouped_summary", "row_list", "date_series", "unanswerable"]
-Aggregate = Literal["count", "count_distinct", "sum", "avg", "min", "max", "ratio"]
+Aggregate = Literal["count", "count_distinct", "sum", "avg", "min", "max", "ratio", "median"]
 FilterOp = Literal[
     "eq", "neq", "gt", "gte", "lt", "lte", "between", "in", "is_null", "ilike_contains"
 ]
@@ -126,6 +126,12 @@ class GroupBy(_Strict):
     grain: Grain | None = None
 
 
+class PerStage(_Strict):
+    group_by: list[GroupBy] = Field(min_length=1)
+    metrics: list[Metric] = Field(min_length=1)
+    having: list[Having] = Field(default_factory=list[Having])
+
+
 class DateRange(_Strict):
     """In a date_series, `field` is left out: the period applies to each series by its
     own date field. Every other intent needs it."""
@@ -167,4 +173,5 @@ class Intent(_Strict):
     limit: int | None = None
     grain: Grain | None = None  # date_series only
     series: list[Series] = Field(default_factory=list[Series])  # date_series only
+    per: PerStage | None = None
     unanswerable_reason: str | None = None

@@ -82,12 +82,19 @@ because answers can quote Spider data. Only the fieldservice recordings are comm
 ### The committed replay report
 
 CI checks that replaying the committed fieldservice recordings reproduces
-`evals/reports/replay-fieldservice.md`. After re-recording fieldservice, rewrite it:
+`evals/reports/replay-fieldservice.md`. After re-recording fieldservice, seed a fresh
+database with `uv run askwell seed`, then run `ANALYZE` as its owner so the planner
+has table statistics. Use UTC for the Postgres session, as in CI. Regenerate and
+check the report:
 
 ```sh
 uv run python -m scripts.check_replay_report --write
 uv run python -m scripts.check_replay_report   # should print "reproduces"
 ```
+
+The `interpret-v4` replay scored 41/43 right, with 1/42 wrong among answered and
+24/24 correct refusals in one trial. It met the 5% wrong-answer floor. The README
+Results tables show the three-trial live run of `interpret-v3`.
 
 ### Demo and API recordings
 

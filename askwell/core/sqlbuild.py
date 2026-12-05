@@ -8,6 +8,7 @@ period's first day as a DATE on every engine.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from decimal import Decimal
 from typing import Any
 
@@ -524,6 +525,32 @@ def _metric(tables: _Tables, metric: PlanMetric) -> ColumnElement[Any]:
     return getattr(func, metric.agg)(arg)
 
 
+def _median(
+    source: FromClause, value: ColumnElement[Any], conditions: list[ColumnElement[bool]]
+) -> ColumnElement[Any]:
+    ranked = (
+        select(
+            value.label("sample"),
+            func.row_number().over(order_by=value).label("row_number"),
+            func.count().over().label("sample_count"),
+        )
+        .select_from(source)
+        .where(*conditions, value.is_not(None))
+        .correlate(None)
+        .subquery()
+    )
+    n = ranked.c.sample_count
+    two = literal_column("2", BigInteger())
+    # Integer division selects both middle rows for even samples and one for odd samples.
+    lower = (n + literal_column("1", BigInteger())) // two
+    upper = (n + two) // two
+    return (
+        select(func.avg(cast(ranked.c.sample, Float)))
+        .where(ranked.c.row_number.in_([lower, upper]))
+        .scalar_subquery()
+    )
+
+
 def _ratio(exprs: dict[str, ColumnElement[Any]], metric: PlanMetric) -> ColumnElement[Any]:
     """numerator * scale / NULLIF(denominator, 0), in floating point: Postgres would
     divide two counts as integers, and a zero denominator must give NULL, not an error.
@@ -726,8 +753,55 @@ def build(plan: QueryPlan, *, peek: bool = False) -> Select[Any]:
     ties with the last one. The caller drops both (`peeks`, `tie_labels`)."""
     if plan.intent_type == "date_series":
         return _build_series(plan)
+    if plan.per is not None:
+        return _build_per(plan)
+    return _build_rows(plan, peek=peek)
+
+
+def _build_per(plan: QueryPlan) -> Select[Any]:
+    assert plan.per is not None
+    inner = replace(
+        plan,
+        intent_type="grouped_summary",
+        metrics=plan.per.metrics,
+        group_by=plan.per.group_by,
+        having=plan.per.having,
+        per=None,
+    )
+    groups = _build_rows(inner, per_stage=True).cte(_per_cte_name(inner))
+    columns: list[ColumnElement[Any]] = []
+    for metric in plan.metrics:
+        if metric.per_field is None:
+            expr = func.count()
+        elif metric.agg == "median":
+            expr = _median(groups, groups.c[metric.per_field], [])
+        else:
+            expr = getattr(func, metric.agg)(groups.c[metric.per_field])
+        columns.append(expr.label(metric.label))
+    stmt = select(*columns)
+    return stmt.select_from(groups) if any(m.agg != "median" for m in plan.metrics) else stmt
+
+
+def _per_cte_name(plan: QueryPlan) -> str:
+    tables = {plan.base_table.casefold()}
+    tables.update(join.table.casefold() for join in plan.joins)
+    for item in plan.where:
+        if isinstance(item, PlanExists):
+            tables.add(item.table.casefold())
+            tables.update(join.table.casefold() for join in item.joins)
+    # SQLite resolves the CTE name case-insensitively, even inside its own SELECT.
+    name = "per"
+    suffix = 1
+    while name in tables:
+        name = f"per_{suffix}"
+        suffix += 1
+    return name
+
+
+def _build_rows(plan: QueryPlan, *, peek: bool = False, per_stage: bool = False) -> Select[Any]:
     tables = _Tables(plan)
     source = _source(plan, tables, _required_aliases(plan))
+    conditions = _shared_where(tables, plan)
 
     labelled: dict[str, ColumnElement[Any]] = {}
     group_exprs: list[ColumnElement[Any]] = []
@@ -748,24 +822,37 @@ def build(plan: QueryPlan, *, peek: bool = False) -> Select[Any]:
             group_exprs.append(expr)
             columns.append(expr.label(group.label))
             _label(labelled, group.label, expr)
-        exprs = {m.label: _metric(tables, m) for m in plan.metrics if m.agg != "ratio"}
+        exprs = {
+            m.label: _metric(tables, m) for m in plan.metrics if m.agg not in {"median", "ratio"}
+        }
         for metric in plan.metrics:
-            expr = exprs.get(metric.label)
-            if expr is None:
+            if metric.agg == "median":
+                assert metric.field is not None
+                expr = _median(source, tables.value(metric.field), conditions)
+            elif metric.agg == "ratio":
                 expr = _ratio(exprs, metric)
+            else:
+                expr = exprs[metric.label]
             columns.append(expr.label(metric.label))
             _label(labelled, metric.label, expr)
 
-    stmt = select(*columns).select_from(source)
-    conditions = _shared_where(tables, plan)
-    if conditions:
-        stmt = stmt.where(and_(*conditions))
+    stmt = select(*columns)
+    if not plan.metrics or any(m.agg != "median" for m in plan.metrics):
+        stmt = stmt.select_from(source).where(*conditions)
     if group_exprs:
         stmt = stmt.group_by(*group_exprs)
+    if per_stage:
+        stmt = stmt.where(*(expr.is_not(None) for expr in group_exprs))
+        for group in plan.group_by:
+            for rfield in (group.field, group.key):
+                if rfield is not None and rfield.type == "text":
+                    stmt = stmt.where(func.trim(tables.col(rfield)) != literal_column("''"))
     if plan.having:
         stmt = stmt.having(
             and_(*[_compare(labelled[h.metric], h.op, h.values) for h in plan.having])
         )
+    if per_stage:
+        return stmt
     order: list[ColumnElement[Any]] = []
     for item in plan.order_by:
         expr = tables.value(item.field) if item.field is not None else labelled[item.label or ""]

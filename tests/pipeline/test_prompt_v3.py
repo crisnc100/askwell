@@ -1,4 +1,4 @@
-"""interpret-v3: the instructions describe each grammar feature that is switched on,
+"""The instructions describe each grammar feature that is switched on,
 with its example, and name each one that is off as out of reach."""
 
 from __future__ import annotations
@@ -15,6 +15,8 @@ MARKERS = {
     "durations": '{"days_between": [<date field>',
     "has": '{"has": <entity>',
     "vs_aggregate": '"value": {"of": "avg"|"min"|"max"}',
+    "two_step": 'Use "per": {"group_by", "metrics", "having"}',
+    "median": 'Use {"agg": "median", "field":',
 }
 
 
@@ -23,8 +25,8 @@ def test_a_feature_is_described_only_when_on(feature: str) -> None:
     on, off = system_prompt(ALL), system_prompt(ALL - {feature})
     assert MARKERS[feature] in on
     assert MARKERS[feature] not in off
-    for example_feature, question, _ in EXAMPLES:
-        if example_feature == feature:
+    for required, question, _ in EXAMPLES:
+        if feature in required:
             assert question in on
             assert question not in off
 

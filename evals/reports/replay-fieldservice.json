@@ -3,15 +3,7 @@
   "baseline_wins": [
     {
       "gold": "fieldservice.jsonl",
-      "item_id": "fs-022",
-      "model": "anthropic:claude-haiku-5-5",
-      "schema": "fieldservice",
-      "system": "oneshot",
-      "trial": 1
-    },
-    {
-      "gold": "fieldservice.jsonl",
-      "item_id": "fs-024",
+      "item_id": "fs-034",
       "model": "anthropic:claude-haiku-5-5",
       "schema": "fieldservice",
       "system": "oneshot",
@@ -36,12 +28,12 @@
           "metric": "execution_accuracy",
           "rate": {
             "ci95": [
-              0.8139101309875801,
-              0.9759884104227855
+              0.8454450199593603,
+              0.9871507399056197
             ],
-            "n": 40,
+            "n": 41,
             "of": 43,
-            "rate": 0.9302325581395349
+            "rate": 0.9534883720930233
           },
           "rule": ">= 80%"
         },
@@ -50,12 +42,12 @@
           "metric": "wrong_answer_rate_given_answered",
           "rate": {
             "ci95": [
-              0.013157524908905607,
-              0.15789852396958842
+              0.004215404134432499,
+              0.12321201573766646
             ],
-            "n": 2,
+            "n": 1,
             "of": 42,
-            "rate": 0.047619047619047616
+            "rate": 0.023809523809523808
           },
           "rule": "<= 5%"
         }
@@ -65,7 +57,7 @@
       "model": "anthropic:claude-haiku-5-5",
       "next": null,
       "schema": "fieldservice",
-      "status_note": "with prompt interpret-v3"
+      "status_note": "with prompt interpret-v4"
     }
   ],
   "gold_files": [
@@ -76,26 +68,14 @@
       "error": null,
       "gold": "fieldservice.jsonl",
       "issue_codes": [],
-      "item_id": "fs-022",
+      "item_id": "fs-034",
       "model": "anthropic:claude-haiku-5-5",
-      "note": "mistral-small (select-2026-11-11): Both intents had a placeholder reason and no group_by; the first also counted from parts, a fan-out. Grouping work_order_parts by part would answer it.",
+      "note": "Haiku 5.5 (v02-seen, v0.2 grammar): Wrong in 1 of 3 trials: grouped by customer id, not customer name. mistral-small (select-2026-11-11): The first intent was a row list from customers with filters on work orders; the retry grouped by customer with a year grain on an ID and filtered the same date twice.",
       "outcome": "wrong",
       "refusal": null,
       "schema": "fieldservice",
+      "system": "ledgerline",
       "tag": "misread",
-      "trial": 1
-    },
-    {
-      "error": null,
-      "gold": "fieldservice.jsonl",
-      "issue_codes": [],
-      "item_id": "fs-024",
-      "model": "anthropic:claude-haiku-5-5",
-      "note": "Haiku 5.5 (v02-seen, v0.2 grammar): Wrong in 1 of 3 trials on the same ambiguous date as below. mistral-small (select-2026-11-11): Ambiguous date: \"did work for last month\" was read as completed last month; the gold uses opened last month. Both readings are defensible.",
-      "outcome": "wrong",
-      "refusal": null,
-      "schema": "fieldservice",
-      "tag": "gold_issue",
       "trial": 1
     },
     {
@@ -106,8 +86,9 @@
       "model": "anthropic:claude-haiku-5-5",
       "note": "Haiku 5.5 (v02-seen, v0.2 grammar): Refused correctly in 3 of 3 trials. Haiku 5.5 (select-haiku-2026-11-11): Needs a distinct count of months in HAVING. Refused correctly. mistral-small (select-2026-11-11): Needs a distinct count of months in HAVING. Refused correctly.",
       "outcome": "refused",
-      "refusal": "it needs a per-technician check that completions occurred in each month of last quarter, which requires counting distinct months per technician. The intent cannot express a distinct count of periods.",
+      "refusal": "it needs a distinct count of calendar months per technician, which the intent cannot express (distinct counts of periods are not supported)",
       "schema": "fieldservice",
+      "system": "ledgerline",
       "tag": "grammar_gap",
       "trial": 1
     }
@@ -118,18 +99,18 @@
   "registry_hashes": {},
   "run_id": "replay-fieldservice",
   "simulation": null,
-  "spent_usd": 0.06495990000000003,
+  "spent_usd": 0.07004390000000003,
   "status": "complete",
   "table": [
     {
       "accuracy_given_attempted": {
         "ci95": [
-          0.8421014760304114,
-          0.9868424750910944
+          0.8767879842623334,
+          0.9957845958655673
         ],
-        "n": 40,
+        "n": 41,
         "of": 42,
-        "rate": 0.9523809523809523
+        "rate": 0.9761904761904762
       },
       "coverage": {
         "ci95": [
@@ -142,12 +123,12 @@
       },
       "execution_accuracy": {
         "ci95": [
-          0.8139101309875801,
-          0.9759884104227855
+          0.8454450199593603,
+          0.9871507399056197
         ],
-        "n": 40,
+        "n": 41,
         "of": 43,
-        "rate": 0.9302325581395349
+        "rate": 0.9534883720930233
       },
       "execution_error_rate": {
         "ci95": [
@@ -169,9 +150,9 @@
       },
       "gold": "fieldservice.jsonl",
       "items": 67,
-      "mean_cost_usd": 0.0005718119402985075,
+      "mean_cost_usd": 0.0006476925373134328,
       "model": "anthropic:claude-haiku-5-5",
-      "p50_latency_ms": 6.628957926295698,
+      "p50_latency_ms": 5.969292018562555,
       "pending": 0,
       "refusal_recall": {
         "ci95": [
@@ -187,12 +168,12 @@
       "trials": 1,
       "wrong_answer_rate_given_answered": {
         "ci95": [
-          0.013157524908905607,
-          0.15789852396958842
+          0.004215404134432499,
+          0.12321201573766646
         ],
-        "n": 2,
+        "n": 1,
         "of": 42,
-        "rate": 0.047619047619047616
+        "rate": 0.023809523809523808
       }
     },
     {
@@ -245,7 +226,7 @@
       "items": 67,
       "mean_cost_usd": 0.0003977388059701493,
       "model": "anthropic:claude-haiku-5-5",
-      "p50_latency_ms": 2.392624970525503,
+      "p50_latency_ms": 1.3440412003546953,
       "pending": 0,
       "refusal_recall": {
         "ci95": [

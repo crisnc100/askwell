@@ -43,7 +43,7 @@ test("the page opens on the first starter's recorded answer without asking the A
 test("the SQL reads with its values written in and no short aliases", async ({ page }) => {
   await open(page);
   const sql = page.locator("#sql");
-  await expect(sql).toContainText("WHERE invoices.status = 'unpaid'");
+  await expect(sql).toContainText("count(CASE WHEN (invoices.status = 'unpaid') THEN 1 END)");
   await expect(page.locator("#sql-note")).toBeVisible();
   for (const jargon of ["%(", "::", "t0", " AS t"]) await expect(sql).not.toContainText(jargon);
 

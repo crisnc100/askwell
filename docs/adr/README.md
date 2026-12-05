@@ -20,3 +20,4 @@ and those Results say so. ADR-004's amendments and ADR-007 were measured live.
 | [006](ADR-006-benchmark-methodology.md) | Questions fixed in advance, on fieldservice and 5 Spider databases | Recorded (simulated); sql_agent not measured |
 | [007](ADR-007-grammar-v02.md) | Grammar v0.2: ratios, conditional metrics, two-date series, refuse first | Measured live: 8 of 10 predictions held; held-out wrong answers 25.9%, not 8% |
 | [008](ADR-008-accuracy-v03.md) | v0.3 accuracy: stable answers, uncurated schemas, four grammar features, a deploy gate | Held-out 53.1% → 64.6% right, wrong lower; deploy gate fails (world_1, CSV world_1) |
+| [009](ADR-009-two-step-median.md) | Two-step summaries and ungrouped median | 24/24 refusal recall; CSV wrong-rate limit met against v0.3 |
