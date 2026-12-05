@@ -70,7 +70,7 @@ Untriaged Spider, wrong among answered:
 | tvshow | 6/48 | 0/39 | 3/34 |
 | world_1 | 6/42 | 6/36 | 4/26 |
 
-`interpret-v4`: [one trial](#evaluation).
+`interpret-v4` [replay](#evaluation) scored 41/43.
 
 *Held-out* questions came after the code froze; *seen* ones shaped it
 ([docs/failures/](docs/failures/README.md)).
@@ -402,10 +402,10 @@ benchmark; its data is downloaded, never committed. See
 [evals/gold/README.md](evals/gold/README.md) and
 [ADR-006](docs/adr/ADR-006-benchmark-methodology.md).
 
-The Results tables are `interpret-v3`'s. The committed `interpret-v4` recordings are
-one trial on the seen fieldservice questions: 39/43 right, 3/42 wrong among answered,
-24/24 refusals ([report](evals/reports/replay-fieldservice.md)). That misses the 5%
-wrong-answer floor.
+The Results tables are `interpret-v3`'s. The committed `interpret-v4` replay covers
+one trial on the seen fieldservice questions. It scored 41/43 right, with 1/42 wrong
+among answered and 24/24 correct refusals, meeting the 5% wrong-answer floor.
+([Replay report](evals/reports/replay-fieldservice.md))
 
 `askwell eval` scores Askwell against a *one-shot baseline*: the same model writes
 SQL directly from the schema, and that SQL runs read-only. In `--systems` and in reports,

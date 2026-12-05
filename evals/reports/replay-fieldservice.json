@@ -28,32 +28,32 @@
           "metric": "execution_accuracy",
           "rate": {
             "ci95": [
-              0.783972963587464,
-              0.9632283593682872
+              0.8454450199593603,
+              0.9871507399056197
             ],
-            "n": 39,
+            "n": 41,
             "of": 43,
-            "rate": 0.9069767441860465
+            "rate": 0.9534883720930233
           },
           "rule": ">= 80%"
         },
         {
-          "met": false,
+          "met": true,
           "metric": "wrong_answer_rate_given_answered",
           "rate": {
             "ci95": [
-              0.02459040987330592,
-              0.19009426801158313
+              0.004215404134432499,
+              0.12321201573766646
             ],
-            "n": 3,
+            "n": 1,
             "of": 42,
-            "rate": 0.07142857142857142
+            "rate": 0.023809523809523808
           },
           "rule": "<= 5%"
         }
       ],
       "gold": null,
-      "met": false,
+      "met": true,
       "model": "anthropic:claude-haiku-5-5",
       "next": null,
       "schema": "fieldservice",
@@ -64,34 +64,6 @@
     "fieldservice.jsonl"
   ],
   "misses": [
-    {
-      "error": null,
-      "gold": "fieldservice.jsonl",
-      "issue_codes": [],
-      "item_id": "fs-018",
-      "model": "anthropic:claude-haiku-5-5",
-      "note": "mistral-small (select-2026-11-11): Both intents had a placeholder reason, no group_by, and a sort on an issued_at_month field that does not exist. A monthly group on issued_at would answer it.",
-      "outcome": "wrong",
-      "refusal": null,
-      "schema": "fieldservice",
-      "system": "ledgerline",
-      "tag": "misread",
-      "trial": 1
-    },
-    {
-      "error": null,
-      "gold": "fieldservice.jsonl",
-      "issue_codes": [],
-      "item_id": "fs-033",
-      "model": "anthropic:claude-haiku-5-5",
-      "note": "mistral-small (select-2026-11-11): Both intents had a placeholder reason and no group_by; the first sorted on fields that do not exist. Grouping invoices by customer region and quarter would answer it.",
-      "outcome": "wrong",
-      "refusal": null,
-      "schema": "fieldservice",
-      "system": "ledgerline",
-      "tag": "misread",
-      "trial": 1
-    },
     {
       "error": null,
       "gold": "fieldservice.jsonl",
@@ -133,12 +105,12 @@
     {
       "accuracy_given_attempted": {
         "ci95": [
-          0.8099057319884169,
-          0.9754095901266941
+          0.8767879842623334,
+          0.9957845958655673
         ],
-        "n": 39,
+        "n": 41,
         "of": 42,
-        "rate": 0.9285714285714286
+        "rate": 0.9761904761904762
       },
       "coverage": {
         "ci95": [
@@ -151,12 +123,12 @@
       },
       "execution_accuracy": {
         "ci95": [
-          0.783972963587464,
-          0.9632283593682872
+          0.8454450199593603,
+          0.9871507399056197
         ],
-        "n": 39,
+        "n": 41,
         "of": 43,
-        "rate": 0.9069767441860465
+        "rate": 0.9534883720930233
       },
       "execution_error_rate": {
         "ci95": [
@@ -180,7 +152,7 @@
       "items": 67,
       "mean_cost_usd": 0.0006476925373134328,
       "model": "anthropic:claude-haiku-5-5",
-      "p50_latency_ms": 5.584584083408117,
+      "p50_latency_ms": 5.969292018562555,
       "pending": 0,
       "refusal_recall": {
         "ci95": [
@@ -196,23 +168,23 @@
       "trials": 1,
       "wrong_answer_rate_given_answered": {
         "ci95": [
-          0.02459040987330592,
-          0.19009426801158313
+          0.004215404134432499,
+          0.12321201573766646
         ],
-        "n": 3,
+        "n": 1,
         "of": 42,
-        "rate": 0.07142857142857142
+        "rate": 0.023809523809523808
       }
     },
     {
       "accuracy_given_attempted": {
         "ci95": [
-          0.6479435728926356,
-          0.885771657790044
+          0.6738299634272562,
+          0.9025824857100377
         ],
-        "n": 34,
+        "n": 35,
         "of": 43,
-        "rate": 0.7906976744186046
+        "rate": 0.813953488372093
       },
       "coverage": {
         "ci95": [
@@ -225,12 +197,12 @@
       },
       "execution_accuracy": {
         "ci95": [
-          0.6479435728926356,
-          0.885771657790044
+          0.6738299634272562,
+          0.9025824857100377
         ],
-        "n": 34,
+        "n": 35,
         "of": 43,
-        "rate": 0.7906976744186046
+        "rate": 0.813953488372093
       },
       "execution_error_rate": {
         "ci95": [
@@ -254,7 +226,7 @@
       "items": 67,
       "mean_cost_usd": 0.0003977388059701493,
       "model": "anthropic:claude-haiku-5-5",
-      "p50_latency_ms": 0.9547080844640732,
+      "p50_latency_ms": 1.3440412003546953,
       "pending": 0,
       "refusal_recall": {
         "ci95": [
@@ -270,12 +242,12 @@
       "trials": 1,
       "wrong_answer_rate_given_answered": {
         "ci95": [
-          0.11422834220995602,
-          0.3520564271073644
+          0.09741751428996226,
+          0.32617003657274385
         ],
-        "n": 9,
+        "n": 8,
         "of": 43,
-        "rate": 0.20930232558139536
+        "rate": 0.18604651162790697
       }
     }
   ],

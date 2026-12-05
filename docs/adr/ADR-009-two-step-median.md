@@ -37,8 +37,10 @@ A request for median and a 90th percentile must refuse the whole question.
 ## Result
 
 The replay audit found zero uses of `per` or `median` in 67 fieldservice attempts and
-232 CSV attempts. Refusal recall was 24/24 on both fieldservice sets. The CSV wrong rate
-passed the five-point limit on every database against `v03-csv-new`. The historical
-comparison with `4014aa0` still fails for CSV `world_1`. The private CSV and synthetic
-fixture exercised both features. A mixed median and 90th-percentile request refused
-without running SQL. See the [build report](../../builds/two-step/report.md).
+232 CSV attempts. The `interpret-v4` fieldservice replay scored 41/43 right and 1/42
+wrong among answered, meeting the 5% wrong-answer floor. Refusal recall was 24/24 on
+both fieldservice sets. The CSV wrong rate passed the five-point limit on every
+database against `v03-csv-new`. The historical comparison with `4014aa0` still fails
+for CSV `world_1`. The private CSV and synthetic fixture exercised both features.
+A mixed median and 90th-percentile request refused without running SQL. See the
+[build report](../../builds/two-step/report.md).

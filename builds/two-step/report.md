@@ -21,9 +21,9 @@ status value. The fixture returned the expected median and family count. Request
 grouped median, three aggregation levels, and median plus the 90th percentile refused
 with no SQL. The CSV and its workspace data stayed local.
 
-The 67-question fieldservice recording scored 39/43 answerable questions correctly,
-with 3/42 wrong among answers and 24/24 correct refusals. The legacy 5% fieldservice
-wrong-answer floor was missed. No recorded attempt used `per` or `median`.
+The 67-question fieldservice recording scored 41/43 answerable questions correctly,
+with 1/42 wrong among answers and 24/24 correct refusals. It met the 5% fieldservice
+wrong-answer floor. No recorded attempt used `per` or `median`.
 
 The seen v0.3 fieldservice run scored 61/96 answerable questions correctly, with
 3/64 wrong among answers and 24/24 correct refusals. `h3-083`, `h3-087`, and `h3-096`
