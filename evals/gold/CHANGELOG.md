@@ -42,3 +42,11 @@ Phase 4: PR-3 code is reviewed and frozen at d863407; the held-out runs start no
 ## Revision 8 — 2026-11-15
 
 holdout-v03.jsonl joins the frozen files with the hash verified at its promotion in revision 7 (5c4b6fca7550fe9d7604ab7e98d72f51cfa9e2e80b1490466a2b3466a2117342). promote() removed the pending entry but did not add the file to "files", so revision 7 left it unfrozen; the file is unchanged since.
+
+## Revision 9 — 2026-12-05
+
+v0.4 held-out set sealed as pending, before any v0.4 code: holdout-v04.jsonl, sha256 6ecf2eec71970153da0180b55e7cdda81d6dcbc922b08b75dd31411f03beca9f. Not in the repo until the code freezes.
+
+## v0.4 held-out seal (orchestrator, 2026-12-05)
+- Writer brief builds/v04/holdout-writer-brief.md, sha256 b10dcf35ec3f721abae1700f0b8467cc55d287b0111b8ea9f59dd983930dffe3, read before the run.
+- holdout-v04.jsonl written blind by gpt-6.2-sol (codex exec, high effort) in an empty folder outside the repo, with only the brief and the read-only database role. 130 items: 96 in_schema (36 easy, 33 medium, 27 difficult), 12 out_of_schema, 12 should_refuse, 10 ambiguous. check_holdout (holdout-v03 now among the seen sets): 0 problems after 8 questions were reworded for 6-word overlap (question text only; meaning, gold and other fields unchanged); 0 tie-rule rejections.
