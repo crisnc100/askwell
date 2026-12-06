@@ -23,7 +23,7 @@ Live Haiku 5.5, 3 trials each, ledgerline only, 2026-12-05/06, run by the orches
 | Wrong among answered | 5/127 | 6/127 |
 | Second pass answered | — | 0 (refused all 74 trials it saw) |
 
-Every seen-set wrong answer comes from the first pass in both runs (fs-024, fs-034, fs-038, fs-043).
+Every seen-set wrong answer comes from the first pass in both runs (fs-024, fs-034, fs-038, fs-043). The one-fill second pass on the seen set (v04-pass2-seen-on) scored 42/43 with 3/127 wrong.
 
 ## Verdict
 
