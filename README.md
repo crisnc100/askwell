@@ -321,7 +321,7 @@ its own retry, and both calls count against the ask's budget. If a fill is refus
 the ask, with that fill's reason (the first fill's when both are). If both fills validate
 to the same plan, that one query runs and answers. If the plans differ, both run and
 their rows are compared exactly: the same column count and the same normalized values,
-as a set of rows, or in order when either plan sorts or is a `date_series`. Equal rows
+as a multiset of rows (duplicate counts must match), or in order when either plan sorts or is a `date_series`. Equal rows
 are answered once. Different rows give a clarification, "Which did you mean?", with each
 reading described in plain words written by code from its intent
 (`askwell/pipeline/describe.py`) and its own rows. The model never sees rows. The try
@@ -447,8 +447,8 @@ and the eval stops if one no longer matches its committed hash.
 With `agree` on (`ASKWELL_FEATURES_ON=agree`), the `ledgerline` and `askwell_csv` systems
 ask twice, and their checkpoint keys carry `agree=1` so a run never resumes from results
 made without it. A question Askwell answers with a clarification is its own outcome,
-`clarified`: it counts in the accuracy denominator but is neither right nor wrong nor a
-refusal, and the Results page lists it as "asked which meaning you wanted". The Spider
+`clarified`: on an answerable question it counts in the accuracy denominator but is
+neither right nor wrong nor a refusal (ambiguous questions are scored on their own row), and the Results page lists it as "asked which meaning you wanted". The Spider
 registry hash check runs whenever every switch except `agree` is on.
 
 `--gold <file>` scores another gold file, such as the held-out set
