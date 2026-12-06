@@ -56,6 +56,17 @@ Validate = Callable[[Intent], ValidationResult]
 Execute = Callable[[QueryPlan, AskState], Execution]
 
 
+def build_fill_graph(
+    interpret: Interpret,
+    check: Validate,
+    *,
+    refuse_on_budget: bool = False,
+) -> Any:
+    """Interpret, validate, and retry once without executing SQL. Used by two-fill
+    agreement so both fills finish before deciding whether to run one query, two, or none."""
+    return _compile_graph(interpret, check, None, refuse_on_budget=refuse_on_budget)
+
+
 def build_graph(
     interpret: Interpret,
     check: Validate,
@@ -66,7 +77,16 @@ def build_graph(
     """With `refuse_on_budget`, a budget stop ends the ask as a refusal (the API: one
     request, its own limit). Without it, the stop propagates (the eval: one run-wide
     budget that must abort the whole run)."""
+    return _compile_graph(interpret, check, execute, refuse_on_budget=refuse_on_budget)
 
+
+def _compile_graph(
+    interpret: Interpret,
+    check: Validate,
+    execute: Execute | None,
+    *,
+    refuse_on_budget: bool = False,
+) -> Any:
     def interpret_node(state: AskState) -> AskState:
         try:
             result = interpret(state.get("messages", []))
@@ -114,7 +134,7 @@ def build_graph(
 
     def route(state: AskState) -> str:
         if state.get("plan") is not None:
-            return "execute"
+            return "execute" if execute is not None else "present"
         if state.get("refusal") is not None:
             return "present"
         if len(state.get("attempts", [])) < MAX_ATTEMPTS:
@@ -132,6 +152,7 @@ def build_graph(
         }
 
     def execute_node(state: AskState) -> AskState:
+        assert execute is not None
         plan = state.get("plan")
         assert plan is not None
         try:
@@ -156,7 +177,6 @@ def build_graph(
     graph.add_node("interpret", interpret_node)
     graph.add_node("validate", validate_node)
     graph.add_node("retry", retry_node)
-    graph.add_node("execute", execute_node)
     graph.add_node("present", present_node)
     graph.add_edge(START, "interpret")
     graph.add_conditional_edges(
@@ -164,8 +184,12 @@ def build_graph(
         lambda state: "present" if state.get("budget_stopped") else "validate",
         ["present", "validate"],
     )
-    graph.add_conditional_edges("validate", route, ["execute", "present", "retry"])
+    if execute is not None:
+        graph.add_node("execute", execute_node)
+        graph.add_conditional_edges("validate", route, ["execute", "present", "retry"])
+        graph.add_edge("execute", "present")
+    else:
+        graph.add_conditional_edges("validate", route, ["present", "retry"])
     graph.add_edge("retry", "interpret")
-    graph.add_edge("execute", "present")
     graph.add_edge("present", END)
     return graph.compile()

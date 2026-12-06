@@ -6,7 +6,8 @@ import json
 import logging
 import os
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
@@ -16,9 +17,10 @@ from typing import Any
 import yaml
 from sqlalchemy import Engine, create_engine
 
+from askwell.bench.compare import normalize_cell
 from askwell.config import Settings
-from askwell.core.audit import AuditEntry, AuditLog
-from askwell.core.executor import Executor, readonly_engine
+from askwell.core.audit import AuditEntry, AuditLog, params_hash
+from askwell.core.executor import ExecutionError, Executor, readonly_engine
 from askwell.core.intent import Intent
 from askwell.core.registry import Registry, load_registry
 from askwell.core.validate import QueryPlan, ValidationResult, validate
@@ -31,8 +33,9 @@ from askwell.llm.providers import ProviderRouter
 from askwell.llm.replay import ReplayStore
 from askwell.llm.simulate import PendingRequestError, register_response_model
 from askwell.llm.types import ChatMessage, LLMResult
-from askwell.pipeline.graph import AskState, build_graph
-from askwell.pipeline.prompt import PROMPT_VERSION, first_messages, registry_view
+from askwell.pipeline.describe import describe_intent
+from askwell.pipeline.graph import AskState, build_fill_graph, build_graph
+from askwell.pipeline.prompt import PROMPT_VERSION, PromptView, first_messages, registry_view
 
 log = logging.getLogger("askwell.ask")
 register_response_model(Intent)
@@ -40,6 +43,7 @@ register_response_model(Intent)
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMAS_FILE = ROOT / "config" / "schemas.yaml"
 RECORDINGS_FILE = "interpret.jsonl"
+CLARIFICATION_PROMPT = "Which did you mean?"
 
 
 class UnknownSchemaError(KeyError):
@@ -153,6 +157,70 @@ def _jsonable(value: Any) -> Any:
     return value
 
 
+def rows_agree(
+    rows_a: Sequence[Sequence[Any]],
+    rows_b: Sequence[Sequence[Any]],
+    *,
+    ordered: bool,
+    row_cap: int,
+) -> bool:
+    """Two results agree only when they have the same column count and the same normalized
+    rows (in order for ordered plans, as a multiset otherwise). Exact normalized equality
+    with no column-permutation search keeps worst-case work O(n log n) in the rows."""
+    a = rows_a[:row_cap]
+    b = rows_b[:row_cap]
+    if len(a) != len(b):
+        return False
+    if not a:
+        return True
+    width = len(a[0])
+    if len(b[0]) != width:
+        return False
+    norm_a = [tuple(normalize_cell(v) for v in row) for row in a]
+    norm_b = [tuple(normalize_cell(v) for v in row) for row in b]
+    if ordered:
+        return norm_a == norm_b
+    return sorted(norm_a) == sorted(norm_b)
+
+
+@dataclass
+class ClarificationOption:
+    description: str
+    intent: dict[str, Any]
+    validation: dict[str, Any]
+    sql: str
+    params: dict[str, Any]
+    columns: list[str]
+    rows: list[list[Any]]
+    truncated: bool
+    tied_at_cutoff: bool = False
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "description": self.description,
+            "intent": self.intent,
+            "validation": self.validation,
+            "sql": self.sql,
+            "params": {k: _jsonable(v) for k, v in self.params.items()},
+            "columns": self.columns,
+            "rows": [[_jsonable(v) for v in row] for row in self.rows],
+            "truncated": self.truncated,
+            "tied_at_cutoff": self.tied_at_cutoff,
+        }
+
+
+@dataclass
+class Clarification:
+    prompt: str
+    options: list[ClarificationOption]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "prompt": self.prompt,
+            "options": [opt.to_dict() for opt in self.options],
+        }
+
+
 @dataclass
 class AskResult:
     trace_id: str
@@ -171,6 +239,7 @@ class AskResult:
     provenance: dict[str, str] | None
     prompt_truncation: list[str]
     tied_at_cutoff: bool = False
+    clarification: Clarification | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -188,6 +257,7 @@ class AskResult:
             "truncated": self.truncated,
             "tied_at_cutoff": self.tied_at_cutoff,
             "refusal": self.refusal,
+            "clarification": self.clarification.to_dict() if self.clarification else None,
             "cost_usd": self.cost_usd,
             "model": self.model,
             "provenance": self.provenance,
@@ -242,6 +312,12 @@ class AskService:
         for engine in self._engines.values():
             engine.dispose()
         self._engines.clear()
+
+    def record_pick(self, trace_id: str, choice: int) -> bool:
+        """Record which clarification reading the user picked in the app audit log."""
+        if self.audit is None:
+            return False
+        return self.audit.record_pick(trace_id, choice)
 
     def ask(
         self,
@@ -349,16 +425,6 @@ class AskService:
         prompt_version = PROMPT_VERSION if trial == 1 else f"{PROMPT_VERSION}+trial{trial}"
         request_context = {"schema_id": schema_id, "question": question, **(context or {})}
 
-        def interpret(messages: list[ChatMessage]) -> LLMResult[Intent]:
-            return self.gateway.complete(
-                guard=ask_guard,
-                model=self.model,
-                prompt_version=prompt_version,
-                messages=messages,
-                schema=Intent,
-                context=request_context,
-            )
-
         def check(intent: Intent) -> ValidationResult:
             return validate(
                 intent,
@@ -367,6 +433,29 @@ class AskService:
                 allow_draft=target.allow_draft,
                 row_cap=self.settings.row_cap,
                 features=self.settings.features,
+            )
+
+        if "agree" in self.settings.features:
+            return self._ask_agree(
+                target,
+                question,
+                trace_id,
+                audit,
+                ask_guard,
+                view,
+                prompt_version,
+                request_context,
+                check,
+            )
+
+        def interpret(messages: list[ChatMessage]) -> LLMResult[Intent]:
+            return self.gateway.complete(
+                guard=ask_guard,
+                model=self.model,
+                prompt_version=prompt_version,
+                messages=messages,
+                schema=Intent,
+                context=request_context,
             )
 
         executor = Executor(
@@ -393,6 +482,342 @@ class AskService:
             {"question": question, "messages": first_messages(view, question), "attempts": []}
         )
         return self._result(audit, schema_id, question, trace_id, state, view.truncation)
+
+    def _ask_agree(
+        self,
+        target: AskTarget,
+        question: str,
+        trace_id: str,
+        audit: _OneRow,
+        ask_guard: BudgetGuard | None,
+        view: PromptView,
+        prompt_version: str,
+        request_context: dict[str, Any],
+        check: Callable[[Intent], ValidationResult],
+    ) -> AskResult:
+        schema_id = target.schema_id
+
+        def run_fill(fill: int) -> AskState:
+            fill_context = {**request_context, "fill": fill}
+
+            def interpret(messages: list[ChatMessage]) -> LLMResult[Intent]:
+                return self.gateway.complete(
+                    guard=ask_guard,
+                    model=self.model,
+                    prompt_version=prompt_version,
+                    messages=messages,
+                    schema=Intent,
+                    context=fill_context,
+                    fill=fill,
+                )
+
+            graph = build_fill_graph(interpret, check, refuse_on_budget=self.reset_budget_per_ask)
+            result: AskState = graph.invoke(
+                {"question": question, "messages": first_messages(view, question), "attempts": []}
+            )
+            return result
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            f1 = pool.submit(run_fill, 1)
+            f2 = pool.submit(run_fill, 2)
+            err1: BaseException | None = None
+            err2: BaseException | None = None
+            state1: AskState | None = None
+            state2: AskState | None = None
+            try:
+                state1 = f1.result()
+            except BaseException as exc:
+                err1 = exc
+            try:
+                state2 = f2.result()
+            except BaseException as exc:
+                err2 = exc
+        if err1 is not None:
+            raise err1
+        if err2 is not None:
+            raise err2
+        assert state1 is not None
+        assert state2 is not None
+
+        total_cost = state1.get("cost_usd", 0.0) + state2.get("cost_usd", 0.0)
+        provenance = state1.get("provenance") or state2.get("provenance")
+        plan1 = state1.get("plan")
+        plan2 = state2.get("plan")
+
+        if plan1 is None or plan2 is None:
+            chosen = state1 if plan1 is None else state2
+            other = state2 if plan1 is None else state1
+            # Keep the refusing fill's attempts last so refusal explainers inspect its errors.
+            attempts = [*other.get("attempts", []), *chosen.get("attempts", [])]
+            refusal = chosen.get("refusal")
+            validation: dict[str, Any] = {
+                "ok": False,
+                "attempts": attempts,
+                "fills": [_validation(state1), _validation(state2)],
+            }
+            if chosen.get("budget_stopped"):
+                validation["stopped"] = refusal
+            audit.record(
+                AuditEntry(
+                    trace_id=trace_id,
+                    schema_id=schema_id,
+                    question=question,
+                    intent=_intent_json(chosen),
+                    validation=json.dumps(validation),
+                    sql=None,
+                    params_hash=None,
+                    row_count=None,
+                    cost_usd=total_cost,
+                    model=self.model,
+                    outcome="refused",
+                )
+            )
+            intent = chosen.get("intent")
+            return AskResult(
+                trace_id=trace_id,
+                schema_id=schema_id,
+                question=question,
+                intent=intent.model_dump(mode="json", exclude_defaults=True) if intent else None,
+                validation=validation,
+                sql=None,
+                params=None,
+                columns=[],
+                rows=[],
+                truncated=False,
+                refusal=refusal,
+                cost_usd=total_cost,
+                model=self.model,
+                provenance=provenance,
+                prompt_truncation=view.truncation,
+            )
+
+        all_attempts = [*state1.get("attempts", []), *state2.get("attempts", [])]
+        validation = {
+            "ok": True,
+            "attempts": all_attempts,
+            "fills": [_validation(state1), _validation(state2)],
+        }
+        intent1 = state1.get("intent")
+        intent2 = state2.get("intent")
+        assert intent1 is not None
+        assert intent2 is not None
+        intent1_dict = intent1.model_dump(mode="json", exclude_defaults=True)
+        intent2_dict = intent2.model_dump(mode="json", exclude_defaults=True)
+
+        if plan1 == plan2:
+            executor = Executor(
+                target.engine,
+                audit=audit if audit.enabled else None,
+                timeout_s=self.settings.query_timeout_s,
+                row_cap=self.settings.row_cap,
+            )
+            try:
+                exec1 = executor.execute(
+                    plan1,
+                    question=question,
+                    intent_json=_intent_json(state1),
+                    validation_json=json.dumps(validation),
+                    schema_id=schema_id,
+                    cost_usd=total_cost,
+                    model=self.model,
+                    trace_id=trace_id,
+                )
+            except ExecutionError as exc:
+                return AskResult(
+                    trace_id=trace_id,
+                    schema_id=schema_id,
+                    question=question,
+                    intent=intent1_dict,
+                    validation=validation,
+                    sql=None,
+                    params=None,
+                    columns=[],
+                    rows=[],
+                    truncated=False,
+                    refusal=f"the query failed: {exc}",
+                    cost_usd=total_cost,
+                    model=self.model,
+                    provenance=provenance,
+                    prompt_truncation=view.truncation,
+                )
+            return AskResult(
+                trace_id=trace_id,
+                schema_id=schema_id,
+                question=question,
+                intent=intent1_dict,
+                validation=validation,
+                sql=exec1.sql,
+                params=exec1.params,
+                columns=exec1.result.columns,
+                rows=[list(r) for r in exec1.result.rows],
+                truncated=exec1.result.truncated,
+                refusal=None,
+                cost_usd=total_cost,
+                model=self.model,
+                provenance=provenance,
+                prompt_truncation=view.truncation,
+                tied_at_cutoff=exec1.tied_at_cutoff,
+            )
+
+        runner = Executor(
+            target.engine,
+            audit=None,
+            timeout_s=self.settings.query_timeout_s,
+            row_cap=self.settings.row_cap,
+        )
+        try:
+            exec1 = runner.execute(plan1, trace_id=trace_id)
+            exec2 = runner.execute(plan2, trace_id=trace_id)
+        except ExecutionError as exc:
+            audit.record(
+                AuditEntry(
+                    trace_id=trace_id,
+                    schema_id=schema_id,
+                    question=question,
+                    intent=_intent_json(state1),
+                    validation=json.dumps(validation),
+                    sql=None,
+                    params_hash=None,
+                    row_count=None,
+                    cost_usd=total_cost,
+                    model=self.model,
+                    outcome="error",
+                )
+            )
+            return AskResult(
+                trace_id=trace_id,
+                schema_id=schema_id,
+                question=question,
+                intent=intent1_dict,
+                validation=validation,
+                sql=None,
+                params=None,
+                columns=[],
+                rows=[],
+                truncated=False,
+                refusal=f"the query failed: {exc}",
+                cost_usd=total_cost,
+                model=self.model,
+                provenance=provenance,
+                prompt_truncation=view.truncation,
+            )
+
+        ordered = (
+            bool(plan1.order_by)
+            or bool(plan2.order_by)
+            or plan1.intent_type == "date_series"
+            or plan2.intent_type == "date_series"
+        )
+        if rows_agree(
+            exec1.result.rows,
+            exec2.result.rows,
+            ordered=ordered,
+            row_cap=self.settings.row_cap,
+        ):
+            audit.record(
+                AuditEntry(
+                    trace_id=trace_id,
+                    schema_id=schema_id,
+                    question=question,
+                    intent=_intent_json(state1),
+                    validation=json.dumps(validation),
+                    sql=exec1.sql,
+                    params_hash=params_hash(exec1.params),
+                    row_count=exec1.result.row_count,
+                    cost_usd=total_cost,
+                    model=self.model,
+                    outcome="answered",
+                )
+            )
+            return AskResult(
+                trace_id=trace_id,
+                schema_id=schema_id,
+                question=question,
+                intent=intent1_dict,
+                validation=validation,
+                sql=exec1.sql,
+                params=exec1.params,
+                columns=exec1.result.columns,
+                rows=[list(r) for r in exec1.result.rows],
+                truncated=exec1.result.truncated,
+                refusal=None,
+                cost_usd=total_cost,
+                model=self.model,
+                provenance=provenance,
+                prompt_truncation=view.truncation,
+                tied_at_cutoff=exec1.tied_at_cutoff,
+            )
+
+        opt1 = ClarificationOption(
+            description=describe_intent(intent1),
+            intent=intent1_dict,
+            validation=_validation(state1),
+            sql=exec1.sql,
+            params=exec1.params,
+            columns=exec1.result.columns,
+            rows=[list(r) for r in exec1.result.rows],
+            truncated=exec1.result.truncated,
+            tied_at_cutoff=exec1.tied_at_cutoff,
+        )
+        opt2 = ClarificationOption(
+            description=describe_intent(intent2),
+            intent=intent2_dict,
+            validation=_validation(state2),
+            sql=exec2.sql,
+            params=exec2.params,
+            columns=exec2.result.columns,
+            rows=[list(r) for r in exec2.result.rows],
+            truncated=exec2.result.truncated,
+            tied_at_cutoff=exec2.tied_at_cutoff,
+        )
+        clarification = Clarification(prompt=CLARIFICATION_PROMPT, options=[opt1, opt2])
+        public_validation = {**validation, "clarified": True}
+        audit_validation = {
+            **public_validation,
+            "options": [
+                {
+                    "description": opt.description,
+                    "intent": opt.intent,
+                    "sql": opt.sql,
+                    "params_hash": params_hash(opt.params),
+                    "row_count": len(opt.rows),
+                }
+                for opt in clarification.options
+            ],
+        }
+        audit.record(
+            AuditEntry(
+                trace_id=trace_id,
+                schema_id=schema_id,
+                question=question,
+                intent=json.dumps([opt1.intent, opt2.intent]),
+                validation=json.dumps(audit_validation),
+                sql=None,
+                params_hash=None,
+                row_count=None,
+                cost_usd=total_cost,
+                model=self.model,
+                outcome="clarified",
+            )
+        )
+        return AskResult(
+            trace_id=trace_id,
+            schema_id=schema_id,
+            question=question,
+            intent=None,
+            validation=public_validation,
+            sql=None,
+            params=None,
+            columns=[],
+            rows=[],
+            truncated=False,
+            refusal=None,
+            cost_usd=total_cost,
+            model=self.model,
+            provenance=provenance,
+            prompt_truncation=view.truncation,
+            clarification=clarification,
+        )
 
     def _audit_failure(
         self,

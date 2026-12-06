@@ -25,7 +25,13 @@ from pydantic import BaseModel, Field, ValidationError
 from askwell.core.features import ALL, Features
 from askwell.core.registry import load_registry
 from askwell.workspace import fields
-from askwell.workspace.ask import CONFIRM_FIRST, ask_workspace, local_now, prompt_preview
+from askwell.workspace.ask import (
+    CONFIRM_FIRST,
+    ask_workspace,
+    local_now,
+    pick_workspace,
+    prompt_preview,
+)
 from askwell.workspace.fields import Edits
 from askwell.workspace.limits import Limits, RateLimiter, wait_words
 from askwell.workspace.starters import starters
@@ -124,6 +130,11 @@ class CreateRequest(BaseModel):
 
 class AskRequest(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
+
+
+class PickRequest(BaseModel):
+    trace_id: str = Field(min_length=1, max_length=64)
+    choice: int = Field(ge=0, le=10)
 
 
 def status(app: WorkspaceApp, workspace: Workspace) -> dict[str, Any]:
@@ -283,6 +294,12 @@ def install(fastapi_app: FastAPI, app: WorkspaceApp) -> APIRouter:
         workspace = opened(request)
         app.check_ask_rate(request)
         return ask_workspace(request.app.state.service, workspace, body.question, app.store.clock)
+
+    @router.post("/workspace/ask/pick")
+    def pick(request: Request, body: PickRequest) -> dict[str, Any]:
+        workspace = opened(request)
+        pick_workspace(workspace, body.trace_id, body.choice)
+        return {"ok": True, "trace_id": body.trace_id, "choice": body.choice}
 
     @router.delete("/workspace")
     def delete(request: Request) -> dict[str, bool]:

@@ -59,6 +59,7 @@ class Task:
     item: EvalItem
     prompt_version: str = ""
     registry_sha: str = ""
+    agree: bool = False
 
     @property
     def key(self) -> str:
@@ -84,6 +85,8 @@ class Task:
         # checkpoints written before --gold existed.
         if self.item.gold and self.item.gold != default_gold(self.schema_id):
             key += f"|gold={self.item.gold}"
+        if self.agree:
+            key += "|agree=1"
         return key
 
 
@@ -261,6 +264,7 @@ def run_eval(
         if missing:
             raise ValueError(f"no schema given has these items: {', '.join(missing)}")
     planned = {s: trials if item_ids else trials_for(s, trials) for s in schema_ids}
+    agree_on = "agree" in settings.features
     tasks = [
         Task(
             schema_id,
@@ -270,6 +274,7 @@ def run_eval(
             item,
             prompt_version_for(system),
             registry_sha[schema_id],
+            agree=agree_on and system in ("ledgerline", "askwell_csv"),
         )
         for schema_id in schema_ids
         for model in models
@@ -389,6 +394,7 @@ def run_eval(
                 "models": models,
                 "trials": trials,
                 "budget_usd": budget_usd,
+                "features": sorted(settings.features),
                 "gold": str(gold) if gold is not None else None,
                 "registry_hashes": hashes,
                 # The checkpoint may hold entries from an earlier run under the same id;

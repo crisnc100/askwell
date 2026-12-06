@@ -26,18 +26,31 @@ from askwell.llm.types import ChatMessage, LLMResult
 from askwell.workspace.api import WorkspaceApp
 from askwell.workspace.limits import Limits
 from askwell.workspace.store import WorkspaceStore
-from tests.workspace.fake_model import FakeModel, fake_service
+from tests.workspace.fake_model import AnswerSpec, FakeModel, fake_service
 
 # Kept in step with web/e2e/xss.spec.ts.
 XSS_FILE = '<img src=x onerror="window.__xss=1">.csv'
 XSS_HEADER = "<script>window.__xss=1</script>"
 
-ANSWERS: dict[str, dict[str, Any]] = {
+ANSWERS: dict[str, AnswerSpec] = {
     "How many orders?": {
         "intent_type": "summary",
         "entity": "orders",
         "metrics": [{"agg": "count"}],
     },
+    "How many active orders?": (
+        {
+            "intent_type": "summary",
+            "entity": "orders",
+            "metrics": [{"agg": "count", "alias": "all_orders"}],
+        },
+        {
+            "intent_type": "summary",
+            "entity": "orders",
+            "metrics": [{"agg": "count", "alias": "paid_orders"}],
+            "filters": [{"field": "status", "op": "eq", "value": "paid"}],
+        },
+    ),
     "What share of orders are paid?": {
         "intent_type": "summary",
         "entity": "orders",
@@ -90,9 +103,13 @@ class ExportingModel(FakeModel):
     def __init__(self, export_dir: Path) -> None:
         super().__init__(ANSWERS)
         self.export_dir = export_dir
+        self._exported = 0
 
     def complete(self, *, messages: list[ChatMessage], **kwargs: Any) -> LLMResult[Intent]:
-        path = self.export_dir / f"{len(self.calls) + 1:03d}.json"
+        with self._lock:
+            self._exported += 1
+            index = self._exported
+        path = self.export_dir / f"{index:03d}.json"
         path.write_text(
             json.dumps({"messages": [m.model_dump() for m in messages]}, indent=2),
             encoding="utf-8",
@@ -108,7 +125,8 @@ def main() -> None:
     shutil.rmtree(args.export_dir, ignore_errors=True)
     args.export_dir.mkdir(parents=True)
     workspaces = Path(tempfile.mkdtemp(prefix="askwell-e2e-"))
-    service = fake_service(get_settings(), ExportingModel(args.export_dir))
+    settings = get_settings().model_copy(update={"features_on": "agree"})
+    service = fake_service(settings, ExportingModel(args.export_dir))
     # Every browser test comes from one address. The per-address limits have their own
     # tests (test_limits.py), so they are lifted here.
     lifted = Limits(workspaces_per_ip=1000, uploads_per_hour=1000, asks_per_hour=1000)

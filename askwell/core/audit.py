@@ -10,7 +10,7 @@ import hashlib
 import json
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, cast
 
 from sqlalchemy import (
     Column,
@@ -23,6 +23,8 @@ from sqlalchemy import (
     Table,
     Text,
     insert,
+    select,
+    update,
 )
 
 metadata = MetaData()
@@ -42,10 +44,10 @@ ask_log = Table(
     Column("row_count", Integer, nullable=True),
     Column("cost_usd", Float, nullable=True),
     Column("model", String(200), nullable=True),
-    Column("outcome", String(20), nullable=False),  # answered | refused | error
+    Column("outcome", String(20), nullable=False),  # answered | refused | error | clarified
 )
 
-Outcome = Literal["answered", "refused", "error"]
+Outcome = Literal["answered", "refused", "error", "clarified"]
 
 
 def params_hash(params: dict[str, Any]) -> str:
@@ -86,3 +88,49 @@ class AuditLog:
         values: dict[str, Any] = {**entry.__dict__, "created_at": now}
         with self.engine.begin() as conn:
             conn.execute(insert(ask_log).values(**values))
+
+    def record_pick(self, trace_id: str, choice: int) -> bool:
+        """Record which clarification reading the user picked on an existing clarified row.
+        Option SQL, params hash and row count were saved at ask time, so the client only
+        sends the choice index."""
+        if choice < 0:
+            return False
+        with self.engine.begin() as conn:
+            row = (
+                conn.execute(
+                    select(ask_log.c.outcome, ask_log.c.validation).where(
+                        ask_log.c.trace_id == trace_id
+                    )
+                )
+                .mappings()
+                .first()
+            )
+            if row is None or row["outcome"] != "clarified":
+                return False
+            validation_raw: Any = json.loads(str(row["validation"]))
+            if not isinstance(validation_raw, dict):
+                return False
+            validation = cast(dict[str, Any], validation_raw)
+            options_raw: Any = validation.get("options")
+            if not isinstance(options_raw, list):
+                return False
+            options = cast(list[Any], options_raw)
+            if choice >= len(options):
+                return False
+            picked_raw: Any = options[choice]
+            if not isinstance(picked_raw, dict):
+                return False
+            picked = cast(dict[str, Any], picked_raw)
+            validation["picked"] = choice
+            conn.execute(
+                update(ask_log)
+                .where(ask_log.c.trace_id == trace_id)
+                .values(
+                    intent=json.dumps(picked.get("intent")),
+                    validation=json.dumps(validation),
+                    sql=picked.get("sql"),
+                    params_hash=picked.get("params_hash"),
+                    row_count=picked.get("row_count"),
+                )
+            )
+        return True

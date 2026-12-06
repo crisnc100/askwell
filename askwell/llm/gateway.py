@@ -168,11 +168,12 @@ class Gateway:
         schema: type[T],
         context: dict[str, Any] | None = None,
         guard: BudgetGuard | None = None,
+        fill: int = 1,
     ) -> LLMResult[T]:
         """One structured call. `guard` overrides the gateway's own budget guard, so
         concurrent callers (one per API request) never share or replace each other's."""
         json_schema = schema.model_json_schema()
-        key = replay_key(model, prompt_version, messages, json_schema)
+        key = replay_key(model, prompt_version, messages, json_schema, fill=fill)
 
         if self.mode in ("replay", "export"):
             assert self.store is not None
@@ -219,9 +220,9 @@ class Gateway:
             canonical_json([m.model_dump() for m in messages]).encode("utf-8")
         ) + len(canonical_json(json_schema).encode("utf-8"))
         worst = worst_case_cost(price, prompt_bytes, self.max_tokens)
-        budget.precheck(worst)
+        budget.reserve(worst)
         held = budget.daily_held
-        day = self.daily.reserve(worst) if self.daily is not None and not held else None
+        day: str | None = None
 
         def call() -> RawResponse:
             return transport(
@@ -234,25 +235,28 @@ class Gateway:
 
         billed = 0.0
         try:
-            if self._backoff_sleep is None:
-                raw = with_backoff(call)
-            else:
-                raw = with_backoff(call, sleep=self._backoff_sleep)
-            cost, source = cost_from_usage(raw.usage, price)
-            billed = cost
-        except BaseException as exc:
-            if may_have_been_billed(exc):
-                # The request was sent but its answer was lost, so the provider may
-                # have billed it. Charge the worst case: a lost answer must never get
-                # past the budget or the daily cap.
-                billed = worst
-                budget.charge(worst)
-            raise
+            if self.daily is not None and not held:
+                day = self.daily.reserve(worst)
+            try:
+                if self._backoff_sleep is None:
+                    raw = with_backoff(call)
+                else:
+                    raw = with_backoff(call, sleep=self._backoff_sleep)
+                cost, source = cost_from_usage(raw.usage, price)
+                billed = cost
+            except BaseException as exc:
+                if may_have_been_billed(exc):
+                    # The request was sent but its answer was lost, so the provider may
+                    # have billed it. Charge the worst case: a lost answer must never get
+                    # past the budget or the daily cap.
+                    billed = worst
+                raise
+            finally:
+                if self.daily is not None and day is not None:
+                    # A call known not to be billed gives its reservation back.
+                    self.daily.settle(day, worst, billed)
         finally:
-            if self.daily is not None and day is not None:
-                # A call known not to be billed gives its reservation back.
-                self.daily.settle(day, worst, billed)
-        budget.charge(cost)
+            budget.settle(worst, billed)
         if self.mode == "record":
             assert self.store is not None
             # Stored before parsing, so a replay reproduces a ParseError too.

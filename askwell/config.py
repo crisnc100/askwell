@@ -18,7 +18,7 @@ from pydantic_settings import (
     SettingsConfigDict,
 )
 
-from askwell.core.features import FEATURES, Features, parse_off
+from askwell.core.features import DEFAULT, Features, parse_off
 
 DEFAULT_NOW = datetime(2026, 6, 30, tzinfo=UTC)
 
@@ -101,12 +101,13 @@ class Settings(BaseSettings):
         ),
     )
 
-    # Feature switches to turn off, comma-separated (askwell/core/features.py).
+    # Feature switches to turn on or off, comma-separated (askwell/core/features.py).
+    features_on: str = ""
     features_off: str = ""
 
     @property
     def features(self) -> Features:
-        return FEATURES - parse_off(self.features_off)
+        return (DEFAULT | parse_off(self.features_on)) - parse_off(self.features_off)
 
     llm_mode: LLMMode = "replay"
     replay_dir: str = "evals/recordings"
@@ -161,7 +162,7 @@ class Settings(BaseSettings):
             return value.replace(tzinfo=UTC)
         return value.astimezone(UTC)
 
-    @field_validator("features_off")
+    @field_validator("features_on", "features_off")
     @classmethod
     def _known_features(cls, value: str) -> str:
         parse_off(value)  # an unknown name fails at startup, not at the first ask

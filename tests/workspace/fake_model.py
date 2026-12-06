@@ -5,6 +5,7 @@ because a workspace answers only with a live model."""
 from __future__ import annotations
 
 import json
+import threading
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from typing import Any
@@ -19,6 +20,7 @@ from askwell.pipeline.service import AskService
 UNANSWERABLE = {"intent_type": "unanswerable", "unanswerable_reason": "not in the data"}
 
 Answer = dict[str, Any] | str
+AnswerSpec = Answer | tuple[Answer, Answer]
 
 
 class FakeModel:
@@ -26,18 +28,23 @@ class FakeModel:
     guard = None
 
     def __init__(
-        self, answers: Mapping[str, Answer] | Callable[[str], Answer] | None = None
+        self, answers: Mapping[str, AnswerSpec] | Callable[[str], Answer] | None = None
     ) -> None:
-        self.answers: Mapping[str, Answer] | Callable[[str], Answer] = answers or {}
+        self.answers: Mapping[str, AnswerSpec] | Callable[[str], Answer] = answers or {}
         self.calls: list[list[ChatMessage]] = []
+        self._lock = threading.Lock()
 
-    def complete(self, *, messages: list[ChatMessage], **_: Any) -> LLMResult[Intent]:
-        self.calls.append(messages)
+    def complete(
+        self, *, messages: list[ChatMessage], fill: int = 1, **_: Any
+    ) -> LLMResult[Intent]:
+        with self._lock:
+            self.calls.append(messages)
         question = next(m.content for m in messages if m.role == "user")
         if callable(self.answers):
-            answer = self.answers(question)
+            answer: Answer = self.answers(question)
         else:
-            answer = self.answers.get(question, UNANSWERABLE)
+            spec = self.answers.get(question, UNANSWERABLE)
+            answer = spec[fill - 1] if isinstance(spec, tuple) else spec
         content = answer if isinstance(answer, str) else json.dumps(answer)
         raw = RawResponse(content=content, parsed=None, usage={}, model="test/fake")
         try:

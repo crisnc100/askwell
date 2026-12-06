@@ -69,7 +69,25 @@ export interface FieldTable {
   label_options: string[];
 }
 
+export interface ClarificationOption {
+  description: string;
+  intent: unknown;
+  validation: { ok: boolean; attempts: { issues: { code: string; message: string }[] }[] };
+  sql: string;
+  params: Record<string, unknown> | null;
+  columns: string[];
+  rows: unknown[][];
+  truncated: boolean;
+  tied_at_cutoff?: boolean;
+}
+
+export interface Clarification {
+  prompt: string;
+  options: ClarificationOption[];
+}
+
 export interface Answer {
+  trace_id?: string;
   question: string;
   intent: unknown;
   validation: { ok: boolean; attempts: { issues: { code: string; message: string }[] }[] };
@@ -81,6 +99,7 @@ export interface Answer {
   tied_at_cutoff?: boolean;
   refusal: string | null;
   explanation: { message: string; suggestion: string } | null;
+  clarification?: Clarification | null;
 }
 
 export class ApiError extends Error {
@@ -144,6 +163,12 @@ export const api = {
   starters: () => call<{ questions: string[] }>("GET", "/api/workspace/starters"),
   ask: (question: string) =>
     call<Answer>("POST", "/api/workspace/ask", JSON.stringify({ question })),
+  pick: (trace_id: string, choice: number) =>
+    call<{ ok: boolean; trace_id: string; choice: number }>(
+      "POST",
+      "/api/workspace/ask/pick",
+      JSON.stringify({ trace_id, choice }),
+    ),
   remove_workspace: () => call<{ deleted: boolean }>("DELETE", "/api/workspace"),
 };
 

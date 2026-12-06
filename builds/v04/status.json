@@ -1,1 +1,10 @@
-{"f1":{"status":"fixed"},"x1":{"status":"fixed"},"x2":{"status":"fixed"}}
+{
+  "s1": {"status": "fixed"},
+  "f1": {"status": "fixed"},
+  "f2": {"status": "fixed"},
+  "f3": {"status": "fixed"},
+  "x1": {"status": "deferred", "reason": "The two gate reports are evidence of live runs, not replay targets; only replay-fieldservice must reproduce, and it does. Their recordings can't share the last-write-wins store without replacing entries other reports replay (f1). A separate recordings namespace per run is new infrastructure, out of this PR's scope.", "fix": "Give each record run its own recordings namespace and a replay flag that selects it."},
+  "x2": {"status": "fixed"},
+  "x3": {"status": "fixed"},
+  "x4": {"status": "deferred", "reason": "Only reachable with agree on, which is off by default and in the demo; the gate failed so there is no plan to turn it on. Fix before agree is ever enabled.", "fix": "On agreement or a failed execution, log every query that ran with its SQL and parameter hash."}
+}
