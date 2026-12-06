@@ -187,6 +187,15 @@ def test_keep_zero_sums_a_related_field_as_an_integer(engine: Engine, registry: 
     assert all(type(units) is int for *_, units in rows)
 
 
+def test_keep_zero_counts_a_related_field_and_sums_a_decimal_one(
+    engine: Engine, registry: Registry
+) -> None:
+    filled = {"agg": "count", "related": "jobs", "field": "qty", "alias": "with_qty"}
+    billed = {"agg": "sum", "related": "jobs", "field": "price", "alias": "billed"}
+    rows = _rows(engine, registry, **_per_customer(filled, billed))
+    assert rows == [(1, "Acme", 3, 35), (2, "Bolt", 1, 9), (3, "Cora", 0, 0), (4, "Dune", 0, 0)]
+
+
 def test_keep_zero_never_multiplies_the_base_rows(engine: Engine, registry: Registry) -> None:
     intent = {
         "intent_type": "grouped_summary",
