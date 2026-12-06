@@ -17,7 +17,7 @@ from typing import Any
 import yaml
 from sqlalchemy import Engine, create_engine
 
-from askwell.bench.compare import results_match
+from askwell.bench.compare import normalize_cell
 from askwell.config import Settings
 from askwell.core.audit import AuditEntry, AuditLog, params_hash
 from askwell.core.executor import ExecutionError, Executor, readonly_engine
@@ -164,11 +164,23 @@ def rows_agree(
     ordered: bool,
     row_cap: int,
 ) -> bool:
-    """Two results agree only if each matches the other (both directions), so a plan
-    with extra columns cannot silently agree with a narrower one."""
-    return results_match(rows_a, rows_b, ordered=ordered, row_cap=row_cap) and results_match(
-        rows_b, rows_a, ordered=ordered, row_cap=row_cap
-    )
+    """Two results agree only when they have the same column count and the same normalized
+    rows (in order for ordered plans, as a multiset otherwise). Exact normalized equality
+    with no column-permutation search keeps worst-case work O(n log n) in the rows."""
+    a = rows_a[:row_cap]
+    b = rows_b[:row_cap]
+    if len(a) != len(b):
+        return False
+    if not a:
+        return True
+    width = len(a[0])
+    if len(b[0]) != width:
+        return False
+    norm_a = [tuple(normalize_cell(v) for v in row) for row in a]
+    norm_b = [tuple(normalize_cell(v) for v in row) for row in b]
+    if ordered:
+        return norm_a == norm_b
+    return sorted(norm_a) == sorted(norm_b)
 
 
 @dataclass

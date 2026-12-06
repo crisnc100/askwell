@@ -27,7 +27,7 @@ MAX_COLUMN_ORDERS = 5000
 Cell = tuple[str, Any]
 
 
-def _cell(value: Any) -> Cell:
+def normalize_cell(value: Any) -> Cell:
     if value is None:
         return ("null", None)
     if isinstance(value, bool):
@@ -48,6 +48,9 @@ def _cell(value: Any) -> Cell:
         # ISO datetime text may use 'T' or a space between date and time.
         text = text[:10] + " " + text[11:]
     return ("text", _midnight_as_date(text))
+
+
+_cell = normalize_cell
 
 
 def _midnight_as_date(text: str) -> str:

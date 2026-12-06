@@ -5,6 +5,9 @@ from __future__ import annotations
 
 import json
 import threading
+import time
+from datetime import UTC, date, datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -476,3 +479,42 @@ def test_describe_intent_renders_each_intent_shape_plainly() -> None:
     p_text = describe_intent(per_intent)
     assert "median" in p_text
     assert "per agent_id" in p_text
+
+
+def test_rows_agree_normalizes_values_and_checks_multiset_without_column_permutations() -> None:
+    assert rows_agree([], [], ordered=False, row_cap=100)
+    assert not rows_agree([(1,)], [], ordered=False, row_cap=100)
+    assert not rows_agree([], [(1,)], ordered=False, row_cap=100)
+
+    # Values normalized as compare.py does agree across equivalent representations.
+    a = [
+        (Decimal("10.0"), date(2025, 1, 1), None, float("nan"), -0.0, True),
+        (2, "2025-01-02T00:00:00", "ok", 3.5, 0, False),
+    ]
+    b = [
+        (2.0, date(2025, 1, 2), "ok", Decimal("3.5"), 0.0, 0),
+        (10, datetime(2025, 1, 1, tzinfo=UTC), None, float("nan"), 0.0, 1),
+    ]
+    assert rows_agree(a, b, ordered=False, row_cap=100)
+    assert not rows_agree(a, b, ordered=True, row_cap=100)
+    assert rows_agree(a, list(reversed(b)), ordered=True, row_cap=100)
+
+    # NULL never equals 0, multisets respect multiplicity, and exact normalized equality applies.
+    assert not rows_agree([(None,)], [(0,)], ordered=False, row_cap=100)
+    assert not rows_agree([(1,), (1,), (2,)], [(1,), (2,), (2,)], ordered=False, row_cap=100)
+    assert not rows_agree([(1.0,)], [(1.0 + 1e-7,)], ordered=False, row_cap=100)
+
+    # Row cap applies to both inputs.
+    assert rows_agree([(1,), (2,), (3,)], [(1,), (2,), (99,)], ordered=True, row_cap=2)
+
+
+def test_rows_agree_handles_wide_1000_row_adversarial_input_without_column_search() -> None:
+    # 1,000 rows x 8 columns of close floats: worst case for permutation or pairwise matching.
+    rows_a = [tuple(1.0 + ((i + c) % 7) * 1e-7 for c in range(8)) for i in range(1000)]
+    rows_reversed = list(reversed(rows_a))
+    rows_shifted_cols = [(*row[1:], row[0]) for row in rows_a]
+
+    started = time.monotonic()
+    assert rows_agree(rows_a, rows_reversed, ordered=False, row_cap=1000)
+    assert not rows_agree(rows_a, rows_shifted_cols, ordered=False, row_cap=1000)
+    assert time.monotonic() - started < 1.0
