@@ -207,7 +207,8 @@ questions. They are examples the current model answers; `/results/` has its meas
 accuracy. In replay mode only those examples have recorded answers; any other question
 gets a 409 (the CLI exits with code 4).
 
-Each question goes through the same steps. The model makes one call and returns an
+Each question goes through the same steps. The model makes one call (two with `agree`, see
+[Intents, validation and SQL](#intents-validation-and-sql)) and returns an
 intent. The validator checks it. If the intent is invalid, the model gets one retry, with
 the validator's errors in the message; a second failure is a refusal. A valid intent
 becomes SQL and runs read-only. The answer is built by code, not by a model, and the
@@ -313,6 +314,26 @@ Six more additions each have a switch (see `ASKWELL_FEATURES_OFF`):
   takes no outer `group_by`, `having`, `order_by` or `limit` (`per_misuse`). "Median
   order value" is a `per` over orders; "median order value by dealer" is refused for
   now. [ADR-009](docs/adr/ADR-009-two-step-median.md) explains why.
+
+**Two fills must agree** (`agree`) is the one switch that is off by default; turn it on
+with `ASKWELL_FEATURES_ON=agree`. The model fills the intent twice in parallel, each with
+its own retry, and both calls count against the ask's budget. If a fill is refused, so is
+the ask, with that fill's reason (the first fill's when both are). If both fills validate
+to the same plan, that one query runs and answers. If the plans differ, both run and
+their rows are compared exactly: the same column count and the same normalized values,
+as a set of rows, or in order when either plan sorts or is a `date_series`. Equal rows
+are answered once. Different rows give a clarification, "Which did you mean?", with each
+reading described in plain words written by code from its intent
+(`askwell/pipeline/describe.py`) and its own rows. The model never sees rows. The try
+page shows the two readings as buttons; picking one shows its answer and sends
+`POST /ask/pick` (`/api/workspace/ask/pick` for a workspace) with the `trace_id` and the
+index, which records the choice on that ask's `clarified` row in the audit log.
+
+It stays off because it failed its gate. On the 96 held-out fieldservice questions, three
+live trials, it was right on 56 against 63 with it off, and wrong among answered on 5/171
+against 5/191 ([off](evals/reports/v04-agree-off.md), [on](evals/reports/v04-agree-on.md)).
+Both fills tend to make the same mistake, so agreement rarely catches a wrong answer and
+often turns a right one into a question.
 
 The validator (`askwell/core/validate.py`) checks an intent against the registry. It
 never raises for a bad intent; it returns typed errors such as `unknown_field`,
@@ -423,6 +444,13 @@ The baseline's SQL must be a single SELECT, and the database driver refuses a se
 statement, so it cannot leave the read-only transaction. Spider registries come from `registry init` with no edits,
 and the eval stops if one no longer matches its committed hash.
 
+With `agree` on (`ASKWELL_FEATURES_ON=agree`), the `ledgerline` and `askwell_csv` systems
+ask twice, and their checkpoint keys carry `agree=1` so a run never resumes from results
+made without it. A question Askwell answers with a clarification is its own outcome,
+`clarified`: it counts in the accuracy denominator but is neither right nor wrong nor a
+refusal, and the Results page lists it as "asked which meaning you wanted". The Spider
+registry hash check runs whenever every switch except `agree` is on.
+
 `--gold <file>` scores another gold file, such as the held-out set
 `evals/gold/holdout-v02.jsonl`, in place of fieldservice's default; it takes exactly one
 `--schema` and is refused for Spider. Each report row names its gold file. An entry in
@@ -514,6 +542,7 @@ On the host:
    | `ASKWELL_DAILY_SPEND_CAP_USD` | The most live answers may cost per UTC day, for example `1.00`. |
    | `ASKWELL_LIVE_ANSWERS_OFF` | `1` turns live answers off. Restart the app after changing it. |
    | `ASKWELL_FEATURES_OFF` | Features to switch off, comma-separated: `link_roles`, `inferred_links`, `numeric_text`, `computed`, `durations`, `has`, `vs_aggregate`, `median`, `two_step`. Off, Askwell drafts, prompts and refuses as it did before that feature. `compose.prod.yaml` sets `link_roles`, which failed its gate (ADR-008). |
+   | `ASKWELL_FEATURES_ON` | Features that are off by default to switch on, comma-separated. Today that is `agree`. A name in both this and `ASKWELL_FEATURES_OFF` stays off. |
 
    `compose.prod.yaml` also sets `ASKWELL_TRUST_PROXY=1`, because Caddy is the only
    client and it writes `X-Forwarded-For`. The image sets the database and data paths.

@@ -14,6 +14,9 @@ change that alters what the model is sent:
 - a registry (`registries/fieldservice.yaml`) or the registry view in the prompt
 - the `Intent` or `OneShotAnswer` model, because its JSON schema is part of the request
 - the target model (`ASKWELL_DEFAULT_MODEL`)
+- the fill index: with the `agree` switch on, the second fill's request carries `fill: 2`
+  in its key, so it needs its own recording. The first fill keeps the key it had before,
+  so existing recordings still replay with `agree` off.
 - a canned example question (`config/schemas.yaml`) or a gold question
 
 You will know: replay mode stops with `ReplayMissError`, and `./verify.sh` fails the step

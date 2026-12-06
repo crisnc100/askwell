@@ -40,6 +40,8 @@ And rows that tie on the ordering come back in whatever order the engine returns
   the top row's value stay out.
 - **Feature switches.** Every feature that can turn a refusal into an answer can be
   switched off with `ASKWELL_FEATURES_OFF`; off, it is refused as before.
+  A feature that ships off by default (`agree`, v0.4) is switched on with
+  `ASKWELL_FEATURES_ON`; if a name is in both settings it stays off.
 - **Measured once, after the code is frozen,** on a new 120-question fieldservice
   held-out set written blind from a scrubbed brief, and on 200 untriaged Spider
   questions from the four Spider dev databases v0.2 never used, through `registry init`

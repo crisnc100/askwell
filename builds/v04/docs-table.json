@@ -1,179 +1,193 @@
 {
   "rows": [
     {
-      "behavior": "ambiguous gold category and item format",
+      "behavior": "the agree switch, off by default, and ASKWELL_FEATURES_ON",
       "files": [
-        "askwell/gold.py"
+        "askwell/core/features.py",
+        "askwell/config.py"
       ],
       "docs": [
         {
-          "path": "evals/gold/README.md",
+          "path": "README.md",
           "claims": [
             {
-              "claim": "ambiguous items have gold_sql null, ordered false, refusal_reason null",
-              "at": "askwell/gold.py:64"
+              "claim": "agree is the only switch off by default",
+              "at": "askwell/core/features.py:35"
             },
             {
-              "claim": "two or three readings, each with description, gold_sql, ordered",
-              "at": "askwell/gold.py:70"
-            },
-            {
-              "claim": "only ambiguous items may have readings",
-              "at": "askwell/gold.py:55"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "behavior": "clarified outcome and per-category scoring",
-      "files": [
-        "askwell/bench/run.py",
-        "askwell/bench/metrics.py",
-        "askwell/bench/systems.py",
-        "askwell/bench/paired.py",
-        "askwell/bench/report.py"
-      ],
-      "docs": [
-        {
-          "path": "evals/gold/README.md",
-          "claims": [
-            {
-              "claim": "clarified saves each offer's matched gold readings, not its rows",
-              "at": "askwell/bench/run.py:368"
-            },
-            {
-              "claim": "in_schema clarified is not attempted, not a false refusal, has its own rate",
-              "at": "askwell/bench/metrics.py:116"
-            },
-            {
-              "claim": "asked_instead_of_answering_rate only appears when clarified or ambiguous items exist",
-              "at": "askwell/bench/metrics.py:138"
-            },
-            {
-              "claim": "refusal categories count only out_of_schema and should_refuse",
-              "at": "askwell/bench/metrics.py:115"
-            },
-            {
-              "claim": "rows matching any one reading is answered_without_asking",
-              "at": "askwell/bench/metrics.py:67"
-            },
-            {
-              "claim": "rows matching no reading is wrong",
-              "at": "askwell/bench/metrics.py:69"
-            },
-            {
-              "claim": "asked_well needs a one-to-one reading match",
-              "at": "askwell/bench/metrics.py:70"
-            },
-            {
-              "claim": "ambiguous items have their own table and are skipped in misses and paired comparison",
-              "at": "askwell/bench/report.py:242"
-            },
-            {
-              "claim": "paired comparison skips ambiguous",
-              "at": "askwell/bench/paired.py:80"
+              "claim": "ASKWELL_FEATURES_ON switches on features that are off by default, and a name in both settings stays off",
+              "at": "askwell/config.py:110"
             }
           ]
         },
         {
-          "path": "docs/adr/ADR-006-benchmark-methodology.md",
+          "path": "docs/adr/ADR-008-accuracy-v03.md",
           "claims": [
             {
-              "claim": "clarified is its own outcome, not refused or wrong",
-              "at": "askwell/bench/run.py:208"
+              "claim": "agree ships off by default and ASKWELL_FEATURES_ON switches it on; a name in both settings stays off",
+              "at": "askwell/config.py:110"
             }
           ]
         }
       ]
     },
     {
-      "behavior": "check_holdout seen sets, ambiguous checks, row cap, counts",
+      "behavior": "two fills, agreement, clarification and pick",
       "files": [
-        "scripts/check_holdout.py"
+        "askwell/pipeline/service.py",
+        "askwell/pipeline/graph.py",
+        "askwell/pipeline/describe.py",
+        "askwell/api.py",
+        "askwell/workspace/api.py",
+        "askwell/workspace/ask.py",
+        "askwell/core/audit.py",
+        "web/src/api.ts",
+        "web/src/main.ts",
+        "web/src/try.css"
       ],
       "docs": [
         {
-          "path": "evals/gold/README.md",
+          "path": "README.md",
           "claims": [
             {
-              "claim": "v0.3 held-out among seen sets",
-              "at": "scripts/check_holdout.py:42"
+              "claim": "the intent is filled twice in parallel, each fill with its own retry",
+              "at": "askwell/pipeline/service.py:520"
             },
             {
-              "claim": "default counts 96,12,12,10",
-              "at": "scripts/check_holdout.py:48"
+              "claim": "a refused fill refuses the ask with that fill's reason, the first fill's when both refuse",
+              "at": "askwell/pipeline/service.py:548"
             },
             {
-              "claim": "counts accepts three or four numbers",
-              "at": "scripts/check_holdout.py:314"
+              "claim": "both fills count against the ask's budget",
+              "at": "askwell/llm/gateway.py:223"
             },
             {
-              "claim": "readings must differ",
-              "at": "scripts/check_holdout.py:232"
+              "claim": "identical plans run one query and answer",
+              "at": "askwell/pipeline/service.py:607"
             },
             {
-              "claim": "unordered over row cap flagged",
-              "at": "scripts/check_holdout.py:252"
+              "claim": "differing plans run both queries and compare rows exactly, as a set of rows, or in order when either plan sorts or is a date_series",
+              "at": "askwell/pipeline/service.py:705"
             },
             {
-              "claim": "row cap is 1,000",
-              "at": "askwell/core/executor.py:41"
+              "claim": "equal rows are answered once; different rows give a clarification 'Which did you mean?' with each reading's description and rows",
+              "at": "askwell/pipeline/service.py:773"
+            },
+            {
+              "claim": "descriptions are written by code from the intent",
+              "at": "askwell/pipeline/describe.py:1"
+            },
+            {
+              "claim": "the pick endpoint is POST /ask/pick, and /api/workspace/ask/pick for a workspace, taking trace_id and choice",
+              "at": "askwell/api.py:152"
+            },
+            {
+              "claim": "the workspace pick route",
+              "at": "askwell/workspace/api.py:298"
+            },
+            {
+              "claim": "the pick is recorded on the ask's clarified row in the audit log",
+              "at": "askwell/core/audit.py:92"
+            },
+            {
+              "claim": "the try page shows the readings as buttons and picking shows that reading's answer",
+              "at": "web/src/main.ts:786"
+            },
+            {
+              "claim": "the Asking section's 'one call' now mentions agree's two",
+              "at": "askwell/pipeline/service.py:520"
+            },
+            {
+              "claim": "agree failed its gate: 56/96 against 63/96 right, wrong among answered 5/171 against 5/191",
+              "at": "evals/reports/v04-agree-on.md:160"
             }
           ]
         }
       ]
     },
     {
-      "behavior": "v0.4 held-out sealed as pending",
+      "behavior": "replay keys per fill",
       "files": [
-        "evals/gold/MANIFEST.json"
+        "askwell/llm/replay.py",
+        "askwell/llm/gateway.py"
       ],
       "docs": [
         {
-          "path": "evals/gold/README.md",
+          "path": "docs/rerecord.md",
           "claims": [
             {
-              "claim": "hash only under pending, revision 9",
-              "at": "evals/gold/MANIFEST.json:3"
-            },
-            {
-              "claim": "promote refuses a differing hash",
-              "at": "evals/gold/manifest.py:106"
+              "claim": "the second fill's key carries fill 2; the first fill keeps its old key",
+              "at": "askwell/llm/replay.py:46"
             }
           ]
         }
       ]
     },
     {
-      "behavior": "model-selection refusal gate",
+      "behavior": "clarified misses in evals and on the results page",
       "files": [
-        "scripts/select_model.py"
-      ],
-      "none": "Gate logic follows the REFUSAL_CATEGORIES constant; README Scoring already defines refusal categories."
-    },
-    {
-      "behavior": "report schema and results page",
-      "files": [
-        "askwell/bench/report_schema.py",
-        "evals/report.schema.json",
+        "askwell/bench/systems.py",
+        "askwell/bench/run.py",
         "web/src/results.ts"
       ],
-      "none": "Schema is generated from report_schema.py and the page shows nothing new; the README Scoring section names the fields."
+      "docs": [
+        {
+          "path": "README.md",
+          "claims": [
+            {
+              "claim": "ledgerline and askwell_csv ask twice with agree on, and checkpoint keys carry agree=1",
+              "at": "askwell/bench/run.py:277"
+            },
+            {
+              "claim": "checkpoint key suffix agree=1",
+              "at": "askwell/bench/run.py:89"
+            },
+            {
+              "claim": "a clarification is its own outcome, clarified",
+              "at": "askwell/bench/run.py:210"
+            },
+            {
+              "claim": "clarified counts in the accuracy denominator and is not a refusal",
+              "at": "askwell/bench/metrics.py:116"
+            },
+            {
+              "claim": "the Results page lists it as 'asked which meaning you wanted'",
+              "at": "web/src/results.ts:172"
+            }
+          ]
+        }
+      ]
     },
     {
-      "behavior": "eval items carry an ambiguous item's readings",
+      "behavior": "spider hash check with agree off",
       "files": [
-        "askwell/bench/items.py"
+        "askwell/bench/spider.py"
       ],
-      "none": "internal plumbing; the gold README documents the readings format"
+      "docs": [
+        {
+          "path": "README.md",
+          "claims": [
+            {
+              "claim": "the registry hash check runs whenever every switch except agree is on",
+              "at": "askwell/bench/spider.py:67"
+            }
+          ]
+        }
+      ]
     },
     {
-      "behavior": "the fieldservice seed analyzes its tables so a fresh seed gives stable query plans",
+      "behavior": "atomic budget holds for parallel fills",
       "files": [
-        "askwell/fieldservice/seed.py"
+        "askwell/llm/budget.py"
       ],
-      "none": "test and CI determinism; the code comment at the ANALYZE call says why"
+      "none": "internal accounting detail; the README states only that both fills count against the budget, backed at askwell/llm/gateway.py:223"
+    },
+    {
+      "behavior": "compare helper rename",
+      "files": [
+        "askwell/bench/compare.py"
+      ],
+      "none": "normalize_cell is the public name of the existing cell normalizer; no doc names it"
     }
   ]
 }
