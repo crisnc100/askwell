@@ -524,7 +524,8 @@ class AskService:
             raise err1
         if err2 is not None:
             raise err2
-        assert state1 is not None and state2 is not None
+        assert state1 is not None
+        assert state2 is not None
 
         total_cost = state1.get("cost_usd", 0.0) + state2.get("cost_usd", 0.0)
         provenance = state1.get("provenance") or state2.get("provenance")
@@ -586,7 +587,8 @@ class AskService:
         }
         intent1 = state1.get("intent")
         intent2 = state2.get("intent")
-        assert intent1 is not None and intent2 is not None
+        assert intent1 is not None
+        assert intent2 is not None
         intent1_dict = intent1.model_dump(mode="json", exclude_defaults=True)
         intent2_dict = intent2.model_dump(mode="json", exclude_defaults=True)
 

@@ -330,3 +330,74 @@ def test_precheck_bounds_unicode_prompts_by_utf8_bytes(tmp_path: Path) -> None:
     with pytest.raises(BudgetExceededError):
         gw.complete(model=MODEL, prompt_version="v1", messages=messages, schema=Answer)
     assert transport.calls == []
+
+
+def test_replay_key_distinguishes_fill_and_keeps_fill_1_compatible() -> None:
+    schema = Answer.model_json_schema()
+    default_key = replay_key(MODEL, "v1", MESSAGES, schema)
+    assert replay_key(MODEL, "v1", MESSAGES, schema, fill=1) == default_key
+    fill2_key = replay_key(MODEL, "v1", MESSAGES, schema, fill=2)
+    assert fill2_key != default_key
+    assert fill2_key == replay_key(MODEL, "v1", MESSAGES, schema, fill=2)
+    with pytest.raises(ValueError, match="fill"):
+        replay_key(MODEL, "v1", MESSAGES, schema, fill=0)
+
+
+def test_gateway_record_and_replay_distinguish_two_fills(tmp_path: Path) -> None:
+    transport = FakeTransport(
+        [
+            ok({"label": "first", "score": 1}, cost=0.002),
+            ok({"label": "second", "score": 2}, cost=0.003),
+        ]
+    )
+    rec = gateway("record", tmp_path, transport)
+    r1 = rec.complete(model=MODEL, prompt_version="v1", messages=MESSAGES, schema=Answer, fill=1)
+    r2 = rec.complete(model=MODEL, prompt_version="v1", messages=MESSAGES, schema=Answer, fill=2)
+    assert r1.key != r2.key
+    assert r1.value.label == "first"
+    assert r2.value.label == "second"
+
+    rep = gateway("replay", tmp_path)
+    p2 = rep.complete(model=MODEL, prompt_version="v1", messages=MESSAGES, schema=Answer, fill=2)
+    p1 = rep.complete(model=MODEL, prompt_version="v1", messages=MESSAGES, schema=Answer, fill=1)
+    assert p1.value == r1.value
+    assert p2.value == r2.value
+    assert p1.cost_usd == pytest.approx(0.002)
+    assert p2.cost_usd == pytest.approx(0.003)
+
+
+def test_parallel_gateway_calls_share_budget_reservation_atomically() -> None:
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    started = threading.Event()
+    release = threading.Event()
+    called: list[int] = []
+
+    def slow_transport(**_: Any) -> RawResponse:
+        called.append(1)
+        started.set()
+        release.wait(timeout=5.0)
+        return ok({"label": "a", "score": 1}, cost=0.0005)
+
+    # Worst case for MESSAGES + Answer schema at PRICE is ~0.0007; limit 0.0011 fits 1, not 2.
+    gw = Gateway(
+        mode="live",
+        store=None,
+        transport=slow_transport,
+        price_lookup=lambda _m: PRICE,
+        guard=BudgetGuard(0.0011),
+        max_tokens=100,
+    )
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f1 = pool.submit(
+            gw.complete, model=MODEL, prompt_version="v1", messages=MESSAGES, schema=Answer, fill=1
+        )
+        assert started.wait(timeout=5.0)
+        with pytest.raises(BudgetExceededError):
+            gw.complete(model=MODEL, prompt_version="v1", messages=MESSAGES, schema=Answer, fill=2)
+        release.set()
+        assert f1.result().value.label == "a"
+    assert len(called) == 1
+    assert gw.guard is not None
+    assert gw.guard.spent_usd == pytest.approx(0.0005)

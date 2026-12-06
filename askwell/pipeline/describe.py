@@ -45,9 +45,9 @@ _OP_WORDS: dict[str, str] = {
 }
 
 _EXPR_SIGNS: dict[str, str] = {
-    "multiply": "×",
-    "subtract": "−",
-    "add": "+",
+    "multiply": "times",
+    "subtract": "minus",
+    "add": "plus",
 }
 
 
