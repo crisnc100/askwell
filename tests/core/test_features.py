@@ -12,7 +12,7 @@ from askwell.workspace.ask import _GENERAL, explain
 
 
 def test_every_feature_is_on_by_default() -> None:
-    assert {"agree"} == DEFAULT_OFF
+    assert {"agree", "second_pass"} == DEFAULT_OFF
     assert DEFAULT == ALL - DEFAULT_OFF
     assert Settings(_env_file=None).features == DEFAULT  # pyright: ignore[reportCallIssue]
     assert {
@@ -26,6 +26,10 @@ def test_every_feature_is_on_by_default() -> None:
         "median",
         "two_step",
         "agree",
+        "second_pass",
+        "keep_zero",
+        "metric_math",
+        "computed3",
     } == FEATURES
 
 
@@ -36,7 +40,7 @@ def test_named_features_turn_off(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_default_off_feature_turns_on_and_off_wins(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ASKWELL_FEATURES_ON", " agree ,")
-    assert Settings(_env_file=None).features == ALL  # pyright: ignore[reportCallIssue]
+    assert Settings(_env_file=None).features == DEFAULT | {"agree"}  # pyright: ignore[reportCallIssue]
     monkeypatch.setenv("ASKWELL_FEATURES_OFF", "agree")
     assert Settings(_env_file=None).features == DEFAULT  # pyright: ignore[reportCallIssue]
 

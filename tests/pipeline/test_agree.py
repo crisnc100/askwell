@@ -16,7 +16,7 @@ from sqlalchemy import Engine, select
 
 from askwell.config import Settings
 from askwell.core.audit import AuditLog, ask_log, params_hash
-from askwell.core.features import ALL, DEFAULT, DEFAULT_OFF
+from askwell.core.features import DEFAULT, DEFAULT_OFF
 from askwell.core.intent import Intent
 from askwell.llm.budget import BudgetGuard
 from askwell.llm.daily import DailySpend
@@ -130,7 +130,7 @@ def test_agree_feature_is_off_by_default_and_turns_on() -> None:
     assert "agree" not in DEFAULT
     assert "agree" not in Settings(_env_file=None).features  # pyright: ignore[reportCallIssue]
     enabled = Settings(_env_file=None, features_on="agree")  # pyright: ignore[reportCallIssue]
-    assert enabled.features == ALL
+    assert enabled.features == DEFAULT | {"agree"}
 
 
 def test_both_fills_run_in_parallel_and_same_plan_answers_once(

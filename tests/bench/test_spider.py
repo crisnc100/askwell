@@ -1,4 +1,4 @@
-"""Spider registry hash checks run whenever every feature except `agree` is on."""
+"""Spider registry hash checks run whenever every default-on feature is on."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from askwell.bench import spider
-from askwell.core.features import ALL, DEFAULT, FEATURES, Features
+from askwell.core.features import ALL, DEFAULT, DEFAULT_OFF, FEATURES, Features
 
 
 def _patch_spider(
@@ -22,8 +22,8 @@ def _patch_spider(
     monkeypatch.setattr(spider, "committed_hashes", lambda: committed)
 
 
-def test_hash_check_features_is_all_except_agree() -> None:
-    assert FEATURES - {"agree"} == spider.HASH_CHECK_FEATURES
+def test_hash_check_features_is_all_except_the_default_off_ones() -> None:
+    assert FEATURES - DEFAULT_OFF == spider.HASH_CHECK_FEATURES
     assert spider.HASH_CHECK_FEATURES <= DEFAULT
     assert spider.HASH_CHECK_FEATURES <= ALL
 
@@ -58,7 +58,7 @@ def test_schema_for_checks_committed_hash_when_non_agree_features_are_on(
         spider.schema_for("car_1", features=features)
 
 
-@pytest.mark.parametrize("off", sorted(FEATURES - {"agree"}))
+@pytest.mark.parametrize("off", sorted(FEATURES - DEFAULT_OFF))
 @pytest.mark.parametrize("base", [DEFAULT, ALL], ids=["agree_off", "agree_on"])
 def test_schema_for_skips_hash_check_when_any_non_agree_feature_is_off(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, base: Features, off: str
