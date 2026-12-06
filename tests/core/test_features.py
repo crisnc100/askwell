@@ -7,12 +7,14 @@ import pytest
 from pydantic import ValidationError
 
 from askwell.config import Settings
-from askwell.core.features import ALL, FEATURES, parse_off
+from askwell.core.features import ALL, DEFAULT, DEFAULT_OFF, FEATURES, parse_off
 from askwell.workspace.ask import _GENERAL, explain
 
 
 def test_every_feature_is_on_by_default() -> None:
-    assert Settings(_env_file=None).features == ALL  # pyright: ignore[reportCallIssue]
+    assert DEFAULT_OFF == frozenset({"agree"})
+    assert DEFAULT == ALL - DEFAULT_OFF
+    assert Settings(_env_file=None).features == DEFAULT  # pyright: ignore[reportCallIssue]
     assert {
         "link_roles",
         "inferred_links",
@@ -23,16 +25,28 @@ def test_every_feature_is_on_by_default() -> None:
         "vs_aggregate",
         "median",
         "two_step",
+        "agree",
     } == FEATURES
 
 
 def test_named_features_turn_off(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ASKWELL_FEATURES_OFF", " link_roles , numeric_text,")
-    assert Settings(_env_file=None).features == FEATURES - {"link_roles", "numeric_text"}  # pyright: ignore[reportCallIssue]
+    assert Settings(_env_file=None).features == DEFAULT - {"link_roles", "numeric_text"}  # pyright: ignore[reportCallIssue]
+
+
+def test_default_off_feature_turns_on_and_off_wins(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ASKWELL_FEATURES_ON", " agree ,")
+    assert Settings(_env_file=None).features == ALL  # pyright: ignore[reportCallIssue]
+    monkeypatch.setenv("ASKWELL_FEATURES_OFF", "agree")
+    assert Settings(_env_file=None).features == DEFAULT  # pyright: ignore[reportCallIssue]
 
 
 def test_an_unknown_feature_name_fails_at_startup(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ASKWELL_FEATURES_OFF", "link_role")
+    with pytest.raises(ValidationError, match="unknown features"):
+        Settings(_env_file=None)  # pyright: ignore[reportCallIssue]
+    monkeypatch.delenv("ASKWELL_FEATURES_OFF")
+    monkeypatch.setenv("ASKWELL_FEATURES_ON", "agre")
     with pytest.raises(ValidationError, match="unknown features"):
         Settings(_env_file=None)  # pyright: ignore[reportCallIssue]
     with pytest.raises(ValueError, match="link_role"):
