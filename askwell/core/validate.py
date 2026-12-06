@@ -557,7 +557,9 @@ class _Validator:
         # A link names the way in to another entity; the base entity has no way in.
         links = [] if entity_slug == self.base else self._links_into(entity_slug)
         for index, rel in links:
-            if rel.from_field != link.lower():
+            # A link with a hidden column is never named to the model, so naming it is
+            # refused exactly as naming one that does not exist.
+            if rel.from_field != link.lower() or not link_shown(self.registry, rel):
                 continue
             edge = _Edge(index, rel.from_entity, rel.to_entity, rel.from_field, rel.to_field, False)
             if rel.from_entity == self.base:
@@ -1055,7 +1057,12 @@ class _Validator:
             if rel.from_entity == child and rel.to_entity == self.base and child != self.base
         ]
         if link:
-            direct = [rel for rel in direct if rel.from_field == link.lower()]
+            # As in `_linked_path`: a hidden link is never one the model can name.
+            direct = [
+                rel
+                for rel in direct
+                if rel.from_field == link.lower() and link_shown(self.registry, rel)
+            ]
         if len(direct) > 1:
             message = f"{child} points at {self.base} more than one way"
             shown = [rel for rel in direct if link_shown(self.registry, rel)]
