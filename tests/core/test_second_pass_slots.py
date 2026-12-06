@@ -45,13 +45,16 @@ def _entity(table: str, fields: dict[str, FieldDef], label: str | None = None) -
     return EntityDef(table=table, primary_key=["id"], label=label, fields=fields)
 
 
-def _int(column: str, **extra: Any) -> FieldDef:
-    return FieldDef(column=column, type="integer", **extra)
+def _int(column: str, aggregatable: bool = False) -> FieldDef:
+    return FieldDef(column=column, type="integer", aggregatable=aggregatable)
+
+
+def _text(column: str, hidden: bool = False) -> FieldDef:
+    return FieldDef(column=column, type="text", hidden=hidden)
 
 
 @pytest.fixture(scope="module")
 def registry() -> Registry:
-    text = {"type": "text"}
     return Registry(
         schema_version=1,
         draft=False,
@@ -60,8 +63,8 @@ def registry() -> Registry:
                 "customers",
                 {
                     "id": _int("id"),
-                    "name": FieldDef(column="name", **text),
-                    "region": FieldDef(column="region", **text),
+                    "name": _text("name"),
+                    "region": _text("region"),
                 },
                 label="name",
             ),
@@ -70,7 +73,7 @@ def registry() -> Registry:
                 {
                     "id": _int("id"),
                     "customer_id": _int("customer_id"),
-                    "name": FieldDef(column="name", **text),
+                    "name": _text("name"),
                 },
                 label="name",
             ),
@@ -78,8 +81,8 @@ def registry() -> Registry:
                 "techs",
                 {
                     "id": _int("id"),
-                    "name": FieldDef(column="name", **text),
-                    "pin": FieldDef(column="pin", hidden=True, **text),
+                    "name": _text("name"),
+                    "pin": _text("pin", hidden=True),
                 },
                 label="name",
             ),
@@ -90,7 +93,7 @@ def registry() -> Registry:
                     "site_id": _int("site_id"),
                     "tech_id": _int("tech_id"),
                     "helper_id": _int("helper_id"),
-                    "status": FieldDef(column="status", **text),
+                    "status": _text("status"),
                     "qty": _int("qty", aggregatable=True),
                     "price": FieldDef(column="price", type="number", aggregatable=True),
                     "cost": FieldDef(column="cost", type="number", aggregatable=True),
