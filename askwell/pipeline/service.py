@@ -19,6 +19,7 @@ from sqlalchemy import Engine, create_engine
 
 from askwell.bench.compare import normalize_cell
 from askwell.config import Settings
+from askwell.core import intent_v4
 from askwell.core.audit import AuditEntry, AuditLog, params_hash
 from askwell.core.executor import ExecutionError, Executor, readonly_engine
 from askwell.core.intent import Intent
@@ -35,10 +36,25 @@ from askwell.llm.simulate import PendingRequestError, register_response_model
 from askwell.llm.types import ChatMessage, LLMResult
 from askwell.pipeline.describe import describe_intent
 from askwell.pipeline.graph import AskState, build_fill_graph, build_graph
-from askwell.pipeline.prompt import PROMPT_VERSION, PromptView, first_messages, registry_view
+from askwell.pipeline.prompt import (
+    PROMPT_VERSION,
+    SECOND_PROMPT_VERSION,
+    PromptView,
+    first_messages,
+    registry_view,
+    second_messages,
+)
 
 log = logging.getLogger("askwell.ask")
-register_response_model(Intent)
+
+
+class SecondPassIntent(Intent):
+    """The full form under its own name: the second pass's requests, recordings and
+    exported answers never share a schema name with the first pass's."""
+
+
+register_response_model(intent_v4.Intent)
+register_response_model(SecondPassIntent)
 
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMAS_FILE = ROOT / "config" / "schemas.yaml"
@@ -446,18 +462,65 @@ class AskService:
                 prompt_version,
                 request_context,
                 check,
+                trial,
             )
 
         def interpret(messages: list[ChatMessage]) -> LLMResult[Intent]:
-            return self.gateway.complete(
-                guard=ask_guard,
-                model=self.model,
-                prompt_version=prompt_version,
-                messages=messages,
-                schema=Intent,
-                context=request_context,
+            return _as_form(
+                self.gateway.complete(
+                    guard=ask_guard,
+                    model=self.model,
+                    prompt_version=prompt_version,
+                    messages=messages,
+                    schema=intent_v4.Intent,
+                    context=request_context,
+                )
             )
 
+        execute = self._executor(target, question, trace_id, audit)
+        graph = build_graph(interpret, check, execute, refuse_on_budget=self.reset_budget_per_ask)
+        state: AskState = graph.invoke(
+            {"question": question, "messages": first_messages(view, question), "attempts": []}
+        )
+        if not self._wants_second_pass(state):
+            return self._result(audit, schema_id, question, trace_id, state, view.truncation)
+        answered, second = self._second_pass(
+            target,
+            question,
+            trace_id,
+            audit,
+            ask_guard,
+            view,
+            trial,
+            request_context,
+            check,
+            _validation(state),
+            state.get("cost_usd", 0.0),
+        )
+        if answered is not None:
+            return answered
+        # The second pass refused too: the first pass's reason stands, with both passes'
+        # spend.
+        state = {**state, "cost_usd": second.get("cost_usd", 0.0)}
+        return self._result(
+            audit,
+            schema_id,
+            question,
+            trace_id,
+            state,
+            view.truncation,
+            {"second_pass": _validation(second)},
+        )
+
+    def _executor(
+        self,
+        target: AskTarget,
+        question: str,
+        trace_id: str,
+        audit: _OneRow,
+        extra: dict[str, Any] | None = None,
+    ) -> Callable[[QueryPlan, AskState], Any]:
+        """Runs a validated plan and audits it; `extra` joins the audited validation."""
         executor = Executor(
             target.engine,
             audit=audit if audit.enabled else None,
@@ -470,18 +533,76 @@ class AskService:
                 plan,
                 question=question,
                 intent_json=_intent_json(state),
-                validation_json=json.dumps(_validation(state)),
-                schema_id=schema_id,
+                validation_json=json.dumps({**_validation(state), **(extra or {})}),
+                schema_id=target.schema_id,
                 cost_usd=state.get("cost_usd", 0.0),
                 model=self.model,
                 trace_id=trace_id,
             )
 
+        return execute
+
+    def _wants_second_pass(self, state: AskState) -> bool:
+        """Only a first pass that ended without a valid intent: a refusal, or no valid
+        intent after its retry. A budget stop ends the ask, and a query that failed had
+        a valid intent."""
+        return (
+            "second_pass" in self.settings.features
+            and state.get("plan") is None
+            and not state.get("budget_stopped")
+        )
+
+    def _second_pass(
+        self,
+        target: AskTarget,
+        question: str,
+        trace_id: str,
+        audit: _OneRow,
+        ask_guard: BudgetGuard | None,
+        view: PromptView,
+        trial: int,
+        request_context: dict[str, Any],
+        check: Callable[[Intent], ValidationResult],
+        first_validation: dict[str, Any],
+        first_cost: float,
+    ) -> tuple[AskResult | None, AskState]:
+        """One more interpret with the full form, its own retry, the same budget and kill
+        switch. Returns the result when it found a valid intent (answered, or the query
+        failed), and its final state either way. Its cost starts at the first pass's, so
+        the state's cost is the ask's."""
+        version = SECOND_PROMPT_VERSION if trial == 1 else f"{SECOND_PROMPT_VERSION}+trial{trial}"
+        context = {**request_context, "pass": "second"}
+
+        def interpret(messages: list[ChatMessage]) -> LLMResult[Intent]:
+            return _as_form(
+                self.gateway.complete(
+                    guard=ask_guard,
+                    model=self.model,
+                    prompt_version=version,
+                    messages=messages,
+                    schema=SecondPassIntent,
+                    context=context,
+                    max_tokens=self.settings.second_pass_max_tokens,
+                )
+            )
+
+        extra = {"first_pass": first_validation}
+        execute = self._executor(target, question, trace_id, audit, extra)
         graph = build_graph(interpret, check, execute, refuse_on_budget=self.reset_budget_per_ask)
         state: AskState = graph.invoke(
-            {"question": question, "messages": first_messages(view, question), "attempts": []}
+            {
+                "question": question,
+                "messages": second_messages(view, question),
+                "attempts": [],
+                "cost_usd": first_cost,
+            }
         )
-        return self._result(audit, schema_id, question, trace_id, state, view.truncation)
+        if state.get("plan") is None:
+            return None, state
+        result = self._result(
+            audit, target.schema_id, question, trace_id, state, view.truncation, extra
+        )
+        return result, state
 
     def _ask_agree(
         self,
@@ -494,6 +615,7 @@ class AskService:
         prompt_version: str,
         request_context: dict[str, Any],
         check: Callable[[Intent], ValidationResult],
+        trial: int,
     ) -> AskResult:
         schema_id = target.schema_id
 
@@ -501,14 +623,16 @@ class AskService:
             fill_context = {**request_context, "fill": fill}
 
             def interpret(messages: list[ChatMessage]) -> LLMResult[Intent]:
-                return self.gateway.complete(
-                    guard=ask_guard,
-                    model=self.model,
-                    prompt_version=prompt_version,
-                    messages=messages,
-                    schema=Intent,
-                    context=fill_context,
-                    fill=fill,
+                return _as_form(
+                    self.gateway.complete(
+                        guard=ask_guard,
+                        model=self.model,
+                        prompt_version=prompt_version,
+                        messages=messages,
+                        schema=intent_v4.Intent,
+                        context=fill_context,
+                        fill=fill,
+                    )
                 )
 
             graph = build_fill_graph(interpret, check, refuse_on_budget=self.reset_budget_per_ask)
@@ -555,8 +679,27 @@ class AskService:
                 "attempts": attempts,
                 "fills": [_validation(state1), _validation(state2)],
             }
+            stopped = bool(state1.get("budget_stopped") or state2.get("budget_stopped"))
             if chosen.get("budget_stopped"):
                 validation["stopped"] = refusal
+            elif "second_pass" in self.settings.features and not stopped:
+                answered, second = self._second_pass(
+                    target,
+                    question,
+                    trace_id,
+                    audit,
+                    ask_guard,
+                    view,
+                    trial,
+                    request_context,
+                    check,
+                    validation,
+                    total_cost,
+                )
+                if answered is not None:
+                    return answered
+                validation["second_pass"] = _validation(second)
+                total_cost = second.get("cost_usd", 0.0)
             audit.record(
                 AuditEntry(
                     trace_id=trace_id,
@@ -853,14 +996,16 @@ class AskService:
         trace_id: str,
         state: AskState,
         truncation: list[str],
+        extra: dict[str, Any] | None = None,
     ) -> AskResult:
+        """`extra` joins the validation: the other pass's, when a second pass ran."""
         execution = state.get("execution")
         refusal = state.get("refusal")
         error = state.get("execution_error")
         if error is not None:
             refusal = f"the query failed: {error}"
         intent = state.get("intent")
-        validation = _validation(state)
+        validation = {**_validation(state), **(extra or {})}
         if execution is None and error is None:
             # Answered and failed executions are audited by the executor; refusals here.
             audit.record(
@@ -926,6 +1071,21 @@ def _failure_reason(exc: Exception) -> str:
     if isinstance(exc, ReplayMissError):
         return "no recorded model answer (replay mode)"
     return f"ask failed: {type(exc).__name__}"
+
+
+def _as_form(result: LLMResult[Any]) -> LLMResult[Intent]:
+    """A parsed answer as the full form, whichever form the call parsed it with."""
+    value = result.value
+    form = value if type(value) is Intent else intent_v4.to_form(value)
+    return LLMResult[Intent](
+        value=form,
+        raw=result.raw,
+        cost_usd=result.cost_usd,
+        cost_source=result.cost_source,
+        replayed=result.replayed,
+        key=result.key,
+        provenance=result.provenance,
+    )
 
 
 def _intent_json(state: AskState) -> str:

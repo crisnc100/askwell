@@ -16,8 +16,14 @@ function objects(value: unknown): Json[] {
 
 function fieldName(value: unknown): string | null {
   if (!isObject(value)) return text(value);
-  const left = text(value.left);
-  const right = text(value.right);
+  // One side may itself be computed from two fields.
+  const side = (part: unknown): string | null => {
+    if (!isObject(part)) return text(part);
+    const inner = fieldName(part);
+    return inner ? `(${inner})` : null;
+  };
+  const left = side(value.left);
+  const right = side(value.right);
   const op = value.op;
   if (left && right && (op === "add" || op === "subtract" || op === "multiply")) {
     const sign = { add: "+", subtract: "−", multiply: "×" }[op];
@@ -39,8 +45,30 @@ function ratioLine(metric: Json): string | null {
   return `${name} = ${numerator} ÷ ${denominator}${scale} (empty when ${denominator} is 0)`;
 }
 
+function calcLine(metric: Json): string | null {
+  const left = text(metric.left);
+  const right = text(metric.right);
+  const sign = new Map([["add", "+"], ["subtract", "−"], ["multiply", "×"], ["divide", "÷"]]).get(text(metric.op) ?? "");
+  if (!left || !right || !sign) return null;
+  const name = text(metric.alias) ?? "calc";
+  const empty = metric.op === "divide" ? ` (empty when ${right} is 0)` : "";
+  return `${name} = ${left} ${sign} ${right}${empty}`;
+}
+
+function relatedLine(metric: Json): string | null {
+  const related = text(metric.related);
+  const agg = text(metric.agg);
+  if (!related || !agg) return null;
+  const name = text(metric.alias) ?? agg;
+  const field = fieldName(metric.field);
+  const what = field ? `${agg} of ${field} over its ${related}` : `${agg} of its ${related}`;
+  const own = objects(metric.where).length ? " that match the metric's conditions" : "";
+  return `${name} = for each row, the ${what}${own}, 0 when it has none`;
+}
+
 function aggregateLine(metric: Json, source: string): string | null {
   if (metric.agg === "ratio") return ratioLine(metric);
+  if (metric.agg === "calc") return calcLine(metric);
   const agg = text(metric.agg);
   if (!agg) return null;
   const field = fieldName(metric.field);
@@ -108,6 +136,12 @@ export function formulaLines(intent: unknown): string[] {
       if (formula) lines.push(`Step 2: ${formula}${scope}`);
     } else if (metric.agg === "ratio") {
       const formula = ratioLine(metric);
+      if (formula) lines.push(formula);
+    } else if (metric.agg === "calc") {
+      const formula = calcLine(metric);
+      if (formula) lines.push(formula);
+    } else if (typeof metric.related === "string") {
+      const formula = relatedLine(metric);
       if (formula) lines.push(formula);
     }
   }

@@ -169,9 +169,13 @@ class Gateway:
         context: dict[str, Any] | None = None,
         guard: BudgetGuard | None = None,
         fill: int = 1,
+        max_tokens: int | None = None,
     ) -> LLMResult[T]:
         """One structured call. `guard` overrides the gateway's own budget guard, so
-        concurrent callers (one per API request) never share or replace each other's."""
+        concurrent callers (one per API request) never share or replace each other's.
+        `max_tokens` overrides the gateway's limit for this call; it is not part of the
+        replay key."""
+        limit = self.max_tokens if max_tokens is None else max_tokens
         json_schema = schema.model_json_schema()
         key = replay_key(model, prompt_version, messages, json_schema, fill=fill)
 
@@ -219,7 +223,7 @@ class Gateway:
         prompt_bytes = len(
             canonical_json([m.model_dump() for m in messages]).encode("utf-8")
         ) + len(canonical_json(json_schema).encode("utf-8"))
-        worst = worst_case_cost(price, prompt_bytes, self.max_tokens)
+        worst = worst_case_cost(price, prompt_bytes, limit)
         budget.reserve(worst)
         held = budget.daily_held
         day: str | None = None
@@ -230,7 +234,7 @@ class Gateway:
                 messages=messages,
                 schema_name=schema.__name__,
                 schema=json_schema,
-                max_tokens=self.max_tokens,
+                max_tokens=limit,
             )
 
         billed = 0.0

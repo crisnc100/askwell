@@ -42,6 +42,8 @@ FEATURES: frozenset[str] = frozenset(
 Features = frozenset[str]
 DEFAULT_OFF: Features = frozenset({"agree", "second_pass"})
 DEFAULT: Features = FEATURES - DEFAULT_OFF
+# The slots only the second pass fills.
+SECOND_PASS_SLOTS: Features = frozenset({"keep_zero", "metric_math", "computed3"})
 ALL: Features = FEATURES
 
 
