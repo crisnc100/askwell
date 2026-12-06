@@ -17,6 +17,11 @@ change that alters what the model is sent:
 - the fill index: with the `agree` switch on, the second fill's request carries `fill: 2`
   in its key, so it needs its own recording. The first fill keeps the key it had before,
   so existing recordings still replay with `agree` off.
+- the second pass (`second_pass` on): its requests use prompt version
+  `interpret-second-v1` (`interpret-second-v1+trialN` from the second trial), the schema
+  `SecondPassIntent`, and fill 1 or 2 when `second_agree` is on, so they need their own
+  recordings. First-pass requests keep their keys, because the first pass parses with a
+  frozen copy of the `interpret-v4` form. The token limit of a call is not part of a key.
 - a canned example question (`config/schemas.yaml`) or a gold question
 
 You will know: replay mode stops with `ReplayMissError`, and `./verify.sh` fails the step

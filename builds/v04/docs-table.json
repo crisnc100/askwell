@@ -1,193 +1,233 @@
 {
-  "rows": [
+ "rows": [
+  {
+   "behavior": "second pass on refusal, second_agree, switches and the max-tokens setting",
+   "files": [
+    "askwell/pipeline/service.py",
+    "askwell/pipeline/prompt.py",
+    "askwell/config.py",
+    "askwell/llm/gateway.py",
+    "askwell/core/features.py",
+    "askwell/core/intent_v4.py"
+   ],
+   "docs": [
     {
-      "behavior": "the agree switch, off by default, and ASKWELL_FEATURES_ON",
-      "files": [
-        "askwell/core/features.py",
-        "askwell/config.py"
-      ],
-      "docs": [
-        {
-          "path": "README.md",
-          "claims": [
-            {
-              "claim": "agree is the only switch off by default",
-              "at": "askwell/core/features.py:35"
-            },
-            {
-              "claim": "ASKWELL_FEATURES_ON switches on features that are off by default, and a name in both settings stays off",
-              "at": "askwell/config.py:110"
-            }
-          ]
-        },
-        {
-          "path": "docs/adr/ADR-008-accuracy-v03.md",
-          "claims": [
-            {
-              "claim": "agree ships off by default and ASKWELL_FEATURES_ON switches it on; a name in both settings stays off",
-              "at": "askwell/config.py:110"
-            }
-          ]
-        }
-      ]
+     "path": "README.md",
+     "claims": [
+      {
+       "claim": "second_pass is off by default in code",
+       "at": "askwell/core/features.py:45"
+      },
+      {
+       "claim": "the second pass runs only when the first pass left no plan and did not stop on budget",
+       "at": "askwell/pipeline/service.py:550"
+      },
+      {
+       "claim": "it also runs after an agree ask whose fills did not both give a plan, unless a budget stop",
+       "at": "askwell/pipeline/service.py:823"
+      },
+      {
+       "claim": "the first pass fills the frozen v4 form and its answer converts to the full form",
+       "at": "askwell/pipeline/service.py:1216"
+      },
+      {
+       "claim": "the second pass uses prompt version interpret-second-v1",
+       "at": "askwell/pipeline/prompt.py:471"
+      },
+      {
+       "claim": "the second pass limit is second_pass_max_tokens, 2048",
+       "at": "askwell/config.py:121"
+      },
+      {
+       "claim": "second_pass_max_tokens is passed per call",
+       "at": "askwell/pipeline/service.py:592"
+      },
+      {
+       "claim": "with second_agree it fills twice in parallel and answers only when both validate and rows are equal",
+       "at": "askwell/pipeline/service.py:605"
+      },
+      {
+       "claim": "integers are compared exactly",
+       "at": "askwell/pipeline/service.py:205"
+      },
+      {
+       "claim": "a non-answering second pass keeps the first pass reason and counts both passes' spend",
+       "at": "askwell/pipeline/service.py:515"
+      },
+      {
+       "claim": "a failed query on these paths says only 'the query failed'",
+       "at": "askwell/pipeline/service.py:51"
+      },
+      {
+       "claim": "the switches keep_zero, metric_math, computed3, second_agree are on by default",
+       "at": "askwell/core/features.py:45"
+      },
+      {
+       "claim": "gate numbers come from the gate file",
+       "at": "builds/v04/gate-pr3.md:10"
+      }
+     ]
     },
     {
-      "behavior": "two fills, agreement, clarification and pick",
-      "files": [
-        "askwell/pipeline/service.py",
-        "askwell/pipeline/graph.py",
-        "askwell/pipeline/describe.py",
-        "askwell/api.py",
-        "askwell/workspace/api.py",
-        "askwell/workspace/ask.py",
-        "askwell/core/audit.py",
-        "web/src/api.ts",
-        "web/src/main.ts",
-        "web/src/try.css"
-      ],
-      "docs": [
-        {
-          "path": "README.md",
-          "claims": [
-            {
-              "claim": "the intent is filled twice in parallel, each fill with its own retry",
-              "at": "askwell/pipeline/service.py:520"
-            },
-            {
-              "claim": "a refused fill refuses the ask with that fill's reason, the first fill's when both refuse",
-              "at": "askwell/pipeline/service.py:548"
-            },
-            {
-              "claim": "both fills count against the ask's budget",
-              "at": "askwell/llm/gateway.py:223"
-            },
-            {
-              "claim": "identical plans run one query and answer",
-              "at": "askwell/pipeline/service.py:607"
-            },
-            {
-              "claim": "differing plans run both queries and compare rows exactly, as a multiset of rows, or in order when either plan sorts or is a date_series",
-              "at": "askwell/pipeline/service.py:705"
-            },
-            {
-              "claim": "equal rows are answered once; different rows give a clarification 'Which did you mean?' with each reading's description and rows",
-              "at": "askwell/pipeline/service.py:773"
-            },
-            {
-              "claim": "descriptions are written by code from the intent",
-              "at": "askwell/pipeline/describe.py:1"
-            },
-            {
-              "claim": "the pick endpoint is POST /ask/pick, and /api/workspace/ask/pick for a workspace, taking trace_id and choice",
-              "at": "askwell/api.py:152"
-            },
-            {
-              "claim": "the workspace pick route",
-              "at": "askwell/workspace/api.py:298"
-            },
-            {
-              "claim": "the pick is recorded on the ask's clarified row in the audit log",
-              "at": "askwell/core/audit.py:92"
-            },
-            {
-              "claim": "the try page shows the readings as buttons and picking shows that reading's answer",
-              "at": "web/src/main.ts:786"
-            },
-            {
-              "claim": "the Asking section's 'one call' now mentions agree's two",
-              "at": "askwell/pipeline/service.py:520"
-            },
-            {
-              "claim": "agree failed its gate: 56/96 against 63/96 right, wrong among answered 5/171 against 5/191",
-              "at": "evals/reports/v04-agree-on.md:160"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "behavior": "replay keys per fill",
-      "files": [
-        "askwell/llm/replay.py",
-        "askwell/llm/gateway.py"
-      ],
-      "docs": [
-        {
-          "path": "docs/rerecord.md",
-          "claims": [
-            {
-              "claim": "the second fill's key carries fill 2; the first fill keeps its old key",
-              "at": "askwell/llm/replay.py:46"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "behavior": "clarified misses in evals and on the results page",
-      "files": [
-        "askwell/bench/systems.py",
-        "askwell/bench/run.py",
-        "web/src/results.ts"
-      ],
-      "docs": [
-        {
-          "path": "README.md",
-          "claims": [
-            {
-              "claim": "ledgerline and askwell_csv ask twice with agree on, and checkpoint keys carry agree=1",
-              "at": "askwell/bench/run.py:277"
-            },
-            {
-              "claim": "checkpoint key suffix agree=1",
-              "at": "askwell/bench/run.py:89"
-            },
-            {
-              "claim": "a clarification is its own outcome, clarified",
-              "at": "askwell/bench/run.py:210"
-            },
-            {
-              "claim": "on an answerable question clarified counts in the accuracy denominator and is not a refusal",
-              "at": "askwell/bench/metrics.py:116"
-            },
-            {
-              "claim": "the Results page lists it as 'asked which meaning you wanted'",
-              "at": "web/src/results.ts:172"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "behavior": "spider hash check with agree off",
-      "files": [
-        "askwell/bench/spider.py"
-      ],
-      "docs": [
-        {
-          "path": "README.md",
-          "claims": [
-            {
-              "claim": "the registry hash check runs whenever every switch except agree is on",
-              "at": "askwell/bench/spider.py:67"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "behavior": "atomic budget holds for parallel fills",
-      "files": [
-        "askwell/llm/budget.py"
-      ],
-      "none": "internal accounting detail; the README states only that both fills count against the budget, backed at askwell/llm/gateway.py:223"
-    },
-    {
-      "behavior": "compare helper rename",
-      "files": [
-        "askwell/bench/compare.py"
-      ],
-      "none": "normalize_cell is the public name of the existing cell normalizer; no doc names it"
+     "path": "docs/adr/ADR-008-accuracy-v03.md",
+     "claims": [
+      {
+       "claim": "agree and second_pass are the switches off by default",
+       "at": "askwell/core/features.py:45"
+      }
+     ]
     }
-  ]
+   ]
+  },
+  {
+   "behavior": "keep-zero related totals, calc metrics and three-field computed values",
+   "files": [
+    "askwell/core/intent.py",
+    "askwell/core/validate.py",
+    "askwell/core/sqlbuild.py",
+    "askwell/pipeline/describe.py",
+    "web/src/front.ts",
+    "web/src/trace.ts"
+   ],
+   "docs": [
+    {
+     "path": "README.md",
+     "claims": [
+      {
+       "claim": "related totals are count or sum, only in a summary or grouped_summary, not inside per",
+       "at": "askwell/core/validate.py:1501"
+      },
+      {
+       "claim": "related totals are not distinct",
+       "at": "askwell/core/validate.py:1515"
+      },
+      {
+       "claim": "related totals are subqueries grouped by the link key, left-joined to the base",
+       "at": "askwell/core/sqlbuild.py:571"
+      },
+      {
+       "claim": "a base row with no related rows counts 0",
+       "at": "askwell/core/sqlbuild.py:598"
+      },
+      {
+       "claim": "a calc takes op, left, right and alias only (calc_shape)",
+       "at": "askwell/core/validate.py:1470"
+      },
+      {
+       "claim": "a calc cannot read a ratio, another calc, a median or a date",
+       "at": "askwell/core/validate.py:1611"
+      },
+      {
+       "claim": "calc is floating point and a zero divisor gives NULL",
+       "at": "askwell/core/sqlbuild.py:556"
+      },
+      {
+       "claim": "one side of a computed may be computed; both is computed_type",
+       "at": "askwell/core/validate.py:613"
+      },
+      {
+       "claim": "error codes calc_shape, calc_ref, related_misuse exist",
+       "at": "askwell/core/validate.py:101"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "behavior": "named links must be visible; LEFT JOIN of many-to-one links in related totals and has filters",
+   "files": [
+    "askwell/core/validate.py",
+    "askwell/core/sqlbuild.py"
+   ],
+   "docs": [
+    {
+     "path": "README.md",
+     "claims": [
+      {
+       "claim": "a named link with a hidden column is refused",
+       "at": "askwell/core/validate.py:562"
+      },
+      {
+       "claim": "related totals and has filters left-join their many-to-one links",
+       "at": "askwell/core/sqlbuild.py:664"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "behavior": "REGISTRY_FEATURES and the Spider hash check",
+   "files": [
+    "askwell/core/features.py",
+    "askwell/bench/spider.py"
+   ],
+   "docs": [
+    {
+     "path": "README.md",
+     "claims": [
+      {
+       "claim": "REGISTRY_FEATURES is inferred_links and numeric_text",
+       "at": "askwell/core/features.py:49"
+      },
+      {
+       "claim": "the hash check runs when every REGISTRY_FEATURES switch is on",
+       "at": "askwell/bench/spider.py:69"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "behavior": "eval records and checkpoint keys of the second pass",
+   "files": [
+    "askwell/bench/run.py",
+    "askwell/bench/systems.py"
+   ],
+   "docs": [
+    {
+     "path": "README.md",
+     "claims": [
+      {
+       "claim": "checkpoint keys carry the second prompt version and the second-pass switches that are on",
+       "at": "askwell/bench/run.py:98"
+      },
+      {
+       "claim": "detail.second_pass is answered, refused or failed, absent when no second pass ran",
+       "at": "askwell/bench/systems.py:111"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "behavior": "replay keys of the second pass and its fills",
+   "files": [
+    "askwell/pipeline/service.py",
+    "askwell/llm/gateway.py"
+   ],
+   "docs": [
+    {
+     "path": "docs/rerecord.md",
+     "claims": [
+      {
+       "claim": "second pass version is interpret-second-v1, with +trialN from trial 2",
+       "at": "askwell/pipeline/service.py:578"
+      },
+      {
+       "claim": "the second pass schema is SecondPassIntent",
+       "at": "askwell/pipeline/service.py:54"
+      },
+      {
+       "claim": "fill 2 adds fill to the key, fill 1 omits it",
+       "at": "askwell/llm/replay.py:46"
+      },
+      {
+       "claim": "max_tokens is not part of the key",
+       "at": "askwell/llm/gateway.py:176"
+      }
+     ]
+    }
+   ]
+  }
+ ]
 }
