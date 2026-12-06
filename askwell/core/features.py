@@ -32,6 +32,8 @@ FEATURES: frozenset[str] = frozenset(
     }
 )
 Features = frozenset[str]
+# Features that affect `registry init` output; committed registry hashes assume these are on.
+REGISTRY_FEATURES: Features = frozenset({"inferred_links", "numeric_text"})
 DEFAULT_OFF: Features = frozenset({"agree"})
 DEFAULT: Features = FEATURES - DEFAULT_OFF
 ALL: Features = FEATURES
