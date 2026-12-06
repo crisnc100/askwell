@@ -288,6 +288,43 @@ pre {
 .result {
   margin-top: 16px;
 }
+.clarification {
+  margin: 14px 0;
+  padding: 14px 18px;
+  border: var(--rule);
+  background: var(--field);
+}
+.clarification-prompt {
+  margin: 0 0 10px;
+  font-weight: 740;
+}
+.clarification-choices {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+button.choice {
+  width: 100%;
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--ink);
+  background: var(--field);
+  color: var(--ink);
+  font-weight: 600;
+  text-align: left;
+}
+button.choice:hover:not(:disabled) {
+  background: var(--paper-deep);
+  color: var(--ink);
+}
+button.choice[aria-pressed="true"] {
+  border: 2px solid var(--ink);
+  background: var(--ink);
+  color: var(--field);
+}
 .trace {
   margin-top: 18px;
   padding-top: 8px;
