@@ -17,3 +17,8 @@ Tests for each fix. Run ./builds/v04/pr2-check.sh and PGTZ=UTC uv run python -m 
 Stop and come back if any fix needs new decision logic beyond these goals.
 
 Before your last commit, list each check, guard, rule or output you added or changed. For each, name every other path that reaches the same data or state (other entry points, early returns, feature switches, other callers, the same pattern elsewhere) and the code that consumes it. Mark each: applied; not needed, with the reason; or not handled. Fix what is inside this brief's scope and report the rest. Do this once and put the list in your report.
+
+## Round 2 (orchestrator, after your report)
+1. f2: keep the check's old meaning exactly. Before this branch it ran when every feature was on. Define the set it needs as every feature except `agree` (FEATURES - {"agree"}), not a hand-picked list, so a future registry feature can't silently skip it. Adjust your test.
+2. The results page: web/e2e/results.spec.ts fails on the committed evals/reports/v04-agree-on.json because web/src/results.ts drops `clarified` misses (visibleMisses). Goal: the page lists every miss in the report, clarified ones included, labelled in plain words ("asked which meaning you wanted" or similar) so a reader sees them. Do not change results.spec.ts.
+Same checks (./builds/v04/pr2-check.sh must pass fully), one commit each, never push.
