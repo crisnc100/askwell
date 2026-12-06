@@ -349,11 +349,12 @@ An answer is converted to the full form before validation, so the validator and 
 builder see one form.
 
 With `second_agree` (on), the second pass fills twice in parallel and answers only when
-both fills validate and their rows are exactly equal (integers are compared exactly, not
-as floats). Anything else leaves the first pass's reason as the refusal, and a second
-pass that does not answer still counts its spend. The second pass never asks the person
-to choose. When a query on the `agree` or second-pass paths fails, the message says only
-"the query failed": a database error can quote a stored value.
+both fills validate and their results have the same number of columns and exactly equal
+rows (integers are compared exactly, not as floats; empty results must match in width
+too). Anything else leaves the first pass's reason as the refusal, and a second pass
+that does not answer still counts its spend. The second pass never asks the person to
+choose. When any query fails, the answer says only "the query failed": a database error
+can quote a stored value or name the database's host. The server log keeps the message.
 
 The full form adds three slots, each with its own switch, and fixed validation rules:
 - **Related totals** (`keep_zero`): a `count` or `sum` metric with `related: entity` (or
