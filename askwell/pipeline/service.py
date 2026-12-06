@@ -19,6 +19,7 @@ from sqlalchemy import Engine, create_engine
 
 from askwell.bench.compare import normalize_cell
 from askwell.config import Settings
+from askwell.core import intent_v4
 from askwell.core.audit import AuditEntry, AuditLog, params_hash
 from askwell.core.executor import ExecutionError, Executor, readonly_engine
 from askwell.core.intent import Intent
@@ -35,10 +36,28 @@ from askwell.llm.simulate import PendingRequestError, register_response_model
 from askwell.llm.types import ChatMessage, LLMResult
 from askwell.pipeline.describe import describe_intent
 from askwell.pipeline.graph import AskState, build_fill_graph, build_graph
-from askwell.pipeline.prompt import PROMPT_VERSION, PromptView, first_messages, registry_view
+from askwell.pipeline.prompt import (
+    PROMPT_VERSION,
+    SECOND_PROMPT_VERSION,
+    PromptView,
+    first_messages,
+    registry_view,
+    second_messages,
+)
 
 log = logging.getLogger("askwell.ask")
-register_response_model(Intent)
+# What an ask says when its query fails. The driver's message is left out of the answer:
+# a database error can quote a stored value, or name the database's host and port.
+QUERY_FAILED = "the query failed"
+
+
+class SecondPassIntent(Intent):
+    """The full form under its own name: the second pass's requests, recordings and
+    exported answers never share a schema name with the first pass's."""
+
+
+register_response_model(intent_v4.Intent)
+register_response_model(SecondPassIntent)
 
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMAS_FILE = ROOT / "config" / "schemas.yaml"
@@ -163,10 +182,17 @@ def rows_agree(
     *,
     ordered: bool,
     row_cap: int,
+    columns: tuple[Sequence[str], Sequence[str]] | None = None,
 ) -> bool:
     """Two results agree only when they have the same column count and the same normalized
     rows (in order for ordered plans, as a multiset otherwise). Exact normalized equality
-    with no column-permutation search keeps worst-case work O(n log n) in the rows."""
+    with no column-permutation search keeps worst-case work O(n log n) in the rows.
+
+    `columns`, the two results' column names, makes the count hold for empty results
+    too. Only the count is compared: two fills that name the same value differently
+    (an alias) still agree."""
+    if columns is not None and len(columns[0]) != len(columns[1]):
+        return False
     a = rows_a[:row_cap]
     b = rows_b[:row_cap]
     if len(a) != len(b):
@@ -176,11 +202,19 @@ def rows_agree(
     width = len(a[0])
     if len(b[0]) != width:
         return False
-    norm_a = [tuple(normalize_cell(v) for v in row) for row in a]
-    norm_b = [tuple(normalize_cell(v) for v in row) for row in b]
+    norm_a = [tuple(_agree_cell(v) for v in row) for row in a]
+    norm_b = [tuple(_agree_cell(v) for v in row) for row in b]
     if ordered:
         return norm_a == norm_b
     return sorted(norm_a) == sorted(norm_b)
+
+
+def _agree_cell(value: Any) -> Any:
+    """A cell as two fills are compared: the scorer's normal form, except that an
+    integer stays exact. As a float, two integers past 2**53 would read as equal."""
+    if isinstance(value, int) and not isinstance(value, bool):
+        return ("num", value)
+    return normalize_cell(value)
 
 
 @dataclass
@@ -446,18 +480,59 @@ class AskService:
                 prompt_version,
                 request_context,
                 check,
+                trial,
             )
 
         def interpret(messages: list[ChatMessage]) -> LLMResult[Intent]:
-            return self.gateway.complete(
-                guard=ask_guard,
-                model=self.model,
-                prompt_version=prompt_version,
-                messages=messages,
-                schema=Intent,
-                context=request_context,
+            return _as_form(
+                self.gateway.complete(
+                    guard=ask_guard,
+                    model=self.model,
+                    prompt_version=prompt_version,
+                    messages=messages,
+                    schema=intent_v4.Intent,
+                    context=request_context,
+                )
             )
 
+        execute = self._executor(target, question, trace_id, audit)
+        graph = build_graph(interpret, check, execute, refuse_on_budget=self.reset_budget_per_ask)
+        state: AskState = graph.invoke(
+            {"question": question, "messages": first_messages(view, question), "attempts": []}
+        )
+        if not self._wants_second_pass(state):
+            return self._result(audit, schema_id, question, trace_id, state, view.truncation)
+        answered, second, total = self._second_pass(
+            target,
+            question,
+            trace_id,
+            audit,
+            ask_guard,
+            view,
+            trial,
+            request_context,
+            check,
+            _validation(state),
+            state.get("cost_usd", 0.0),
+        )
+        if answered is not None:
+            return answered
+        # The second pass did not answer: the first pass's reason stands, with both
+        # passes' spend.
+        state = {**state, "cost_usd": total}
+        return self._result(
+            audit, schema_id, question, trace_id, state, view.truncation, {"second_pass": second}
+        )
+
+    def _executor(
+        self,
+        target: AskTarget,
+        question: str,
+        trace_id: str,
+        audit: _OneRow,
+        extra: dict[str, Any] | None = None,
+    ) -> Callable[[QueryPlan, AskState], Any]:
+        """Runs a validated plan and audits it; `extra` joins the audited validation."""
         executor = Executor(
             target.engine,
             audit=audit if audit.enabled else None,
@@ -470,18 +545,279 @@ class AskService:
                 plan,
                 question=question,
                 intent_json=_intent_json(state),
-                validation_json=json.dumps(_validation(state)),
-                schema_id=schema_id,
+                validation_json=json.dumps({**_validation(state), **(extra or {})}),
+                schema_id=target.schema_id,
                 cost_usd=state.get("cost_usd", 0.0),
                 model=self.model,
                 trace_id=trace_id,
             )
 
-        graph = build_graph(interpret, check, execute, refuse_on_budget=self.reset_budget_per_ask)
-        state: AskState = graph.invoke(
-            {"question": question, "messages": first_messages(view, question), "attempts": []}
+        return execute
+
+    def _wants_second_pass(self, state: AskState) -> bool:
+        """Only a first pass that ended without a valid intent: a refusal, or no valid
+        intent after its retry. A budget stop ends the ask, and a query that failed had
+        a valid intent."""
+        return (
+            "second_pass" in self.settings.features
+            and state.get("plan") is None
+            and not state.get("budget_stopped")
         )
-        return self._result(audit, schema_id, question, trace_id, state, view.truncation)
+
+    def _second_pass(
+        self,
+        target: AskTarget,
+        question: str,
+        trace_id: str,
+        audit: _OneRow,
+        ask_guard: BudgetGuard | None,
+        view: PromptView,
+        trial: int,
+        request_context: dict[str, Any],
+        check: Callable[[Intent], ValidationResult],
+        first_validation: dict[str, Any],
+        first_cost: float,
+    ) -> tuple[AskResult | None, dict[str, Any], float]:
+        """One more interpret with the full form, its own retry, the same budget and kill
+        switch. Returns the result when it found a valid intent (answered, or the query
+        failed), the second pass's validation, and the ask's whole spend. With
+        `second_agree` it fills twice and answers only when both fills return the same
+        rows."""
+        version = SECOND_PROMPT_VERSION if trial == 1 else f"{SECOND_PROMPT_VERSION}+trial{trial}"
+
+        def interpret_fill(fill: int) -> Callable[[list[ChatMessage]], LLMResult[Intent]]:
+            context = {**request_context, "pass": "second", "fill": fill}
+
+            def interpret(messages: list[ChatMessage]) -> LLMResult[Intent]:
+                return _as_form(
+                    self.gateway.complete(
+                        guard=ask_guard,
+                        model=self.model,
+                        prompt_version=version,
+                        messages=messages,
+                        schema=SecondPassIntent,
+                        context=context,
+                        max_tokens=self.settings.second_pass_max_tokens,
+                        fill=fill,
+                    )
+                )
+
+            return interpret
+
+        extra = {"first_pass": first_validation}
+        start: AskState = {
+            "question": question,
+            "messages": second_messages(view, question),
+            "attempts": [],
+        }
+        if "second_agree" in self.settings.features:
+            return self._second_agree(
+                target,
+                question,
+                trace_id,
+                audit,
+                view,
+                check,
+                interpret_fill,
+                start,
+                extra,
+                first_cost,
+            )
+        execute = self._executor(target, question, trace_id, audit, extra)
+        graph = build_graph(
+            interpret_fill(1), check, execute, refuse_on_budget=self.reset_budget_per_ask
+        )
+        state: AskState = graph.invoke({**start, "cost_usd": first_cost})
+        total = state.get("cost_usd", 0.0)
+        if state.get("plan") is None:
+            return None, _validation(state), total
+        result = self._result(
+            audit,
+            target.schema_id,
+            question,
+            trace_id,
+            state,
+            view.truncation,
+            extra,
+        )
+        return result, _validation(state), total
+
+    def _second_agree_failed(
+        self,
+        target: AskTarget,
+        question: str,
+        trace_id: str,
+        audit: _OneRow,
+        view: PromptView,
+        state1: AskState,
+        state2: AskState,
+        validation: dict[str, Any],
+        extra: dict[str, Any],
+        total: float,
+    ) -> AskResult:
+        """Both fills were valid but a query failed: the ask ends as a failed query does
+        after a one-fill second pass, with "the query failed" and an error audit row."""
+        failed = {**validation, "error": QUERY_FAILED, **extra}
+        intent = state1.get("intent")
+        assert intent is not None
+        audit.record(
+            AuditEntry(
+                trace_id=trace_id,
+                schema_id=target.schema_id,
+                question=question,
+                intent=_intent_json(state1),
+                validation=json.dumps(failed),
+                sql=None,
+                params_hash=None,
+                row_count=None,
+                cost_usd=total,
+                model=self.model,
+                outcome="error",
+            )
+        )
+        return AskResult(
+            trace_id=trace_id,
+            schema_id=target.schema_id,
+            question=question,
+            intent=intent.model_dump(mode="json", exclude_defaults=True),
+            validation=failed,
+            sql=None,
+            params=None,
+            columns=[],
+            rows=[],
+            truncated=False,
+            refusal=QUERY_FAILED,
+            cost_usd=total,
+            model=self.model,
+            provenance=state1.get("provenance") or state2.get("provenance"),
+            prompt_truncation=view.truncation,
+        )
+
+    def _second_agree(
+        self,
+        target: AskTarget,
+        question: str,
+        trace_id: str,
+        audit: _OneRow,
+        view: PromptView,
+        check: Callable[[Intent], ValidationResult],
+        interpret_fill: Callable[[int], Callable[[list[ChatMessage]], LLMResult[Intent]]],
+        start: AskState,
+        extra: dict[str, Any],
+        first_cost: float,
+    ) -> tuple[AskResult | None, dict[str, Any], float]:
+        """Two second-pass fills in parallel. Askwell answers only when both validate and
+        their rows are exactly equal; a failed query ends the ask as "the query failed";
+        anything else (a refusal, an invalid fill, a budget stop, different rows) leaves
+        the first pass's reason standing. Nothing here asks the user to choose."""
+
+        def run_fill(fill: int) -> AskState:
+            graph = build_fill_graph(
+                interpret_fill(fill), check, refuse_on_budget=self.reset_budget_per_ask
+            )
+            result: AskState = graph.invoke(dict(start))
+            return result
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(run_fill, 1), pool.submit(run_fill, 2)]
+            errors: list[BaseException] = []
+            states: list[AskState] = []
+            for future in futures:
+                try:
+                    states.append(future.result())
+                except BaseException as exc:
+                    errors.append(exc)
+        if errors:
+            raise errors[0]
+        state1, state2 = states
+        total = first_cost + state1.get("cost_usd", 0.0) + state2.get("cost_usd", 0.0)
+        validation: dict[str, Any] = {
+            "ok": False,
+            "attempts": [*state1.get("attempts", []), *state2.get("attempts", [])],
+            "fills": [_validation(state1), _validation(state2)],
+        }
+        stopped = state1.get("refusal") if state1.get("budget_stopped") else None
+        stopped = stopped or (state2.get("refusal") if state2.get("budget_stopped") else None)
+        if stopped is not None:
+            validation["stopped"] = stopped
+        plan1, plan2 = state1.get("plan"), state2.get("plan")
+        if plan1 is None or plan2 is None:
+            return None, validation, total
+        runner = Executor(
+            target.engine,
+            audit=None,
+            timeout_s=self.settings.query_timeout_s,
+            row_cap=self.settings.row_cap,
+        )
+        try:
+            exec1 = runner.execute(plan1, trace_id=trace_id)
+            exec2 = exec1 if plan1 == plan2 else runner.execute(plan2, trace_id=trace_id)
+        except ExecutionError as exc:
+            _log_failed_query(trace_id, exc)
+            return (
+                self._second_agree_failed(
+                    target,
+                    question,
+                    trace_id,
+                    audit,
+                    view,
+                    state1,
+                    state2,
+                    validation,
+                    extra,
+                    total,
+                ),
+                validation,
+                total,
+            )
+        ordered = bool(plan1.order_by) or bool(plan2.order_by)
+        ordered = ordered or "date_series" in (plan1.intent_type, plan2.intent_type)
+        if not rows_agree(
+            exec1.result.rows,
+            exec2.result.rows,
+            ordered=ordered,
+            row_cap=self.settings.row_cap,
+            columns=(exec1.result.columns, exec2.result.columns),
+        ):
+            validation["disagreed"] = True
+            return None, validation, total
+        answered = {**validation, "ok": True, **extra}
+        intent = state1.get("intent")
+        assert intent is not None
+        audit.record(
+            AuditEntry(
+                trace_id=trace_id,
+                schema_id=target.schema_id,
+                question=question,
+                intent=_intent_json(state1),
+                validation=json.dumps(answered),
+                sql=exec1.sql,
+                params_hash=params_hash(exec1.params),
+                row_count=exec1.result.row_count,
+                cost_usd=total,
+                model=self.model,
+                outcome="answered",
+            )
+        )
+        result = AskResult(
+            trace_id=trace_id,
+            schema_id=target.schema_id,
+            question=question,
+            intent=intent.model_dump(mode="json", exclude_defaults=True),
+            validation=answered,
+            sql=exec1.sql,
+            params=exec1.params,
+            columns=exec1.result.columns,
+            rows=[list(r) for r in exec1.result.rows],
+            truncated=exec1.result.truncated,
+            refusal=None,
+            cost_usd=total,
+            model=self.model,
+            provenance=state1.get("provenance") or state2.get("provenance"),
+            prompt_truncation=view.truncation,
+            tied_at_cutoff=exec1.tied_at_cutoff,
+        )
+        return result, validation, total
 
     def _ask_agree(
         self,
@@ -494,6 +830,7 @@ class AskService:
         prompt_version: str,
         request_context: dict[str, Any],
         check: Callable[[Intent], ValidationResult],
+        trial: int,
     ) -> AskResult:
         schema_id = target.schema_id
 
@@ -501,14 +838,16 @@ class AskService:
             fill_context = {**request_context, "fill": fill}
 
             def interpret(messages: list[ChatMessage]) -> LLMResult[Intent]:
-                return self.gateway.complete(
-                    guard=ask_guard,
-                    model=self.model,
-                    prompt_version=prompt_version,
-                    messages=messages,
-                    schema=Intent,
-                    context=fill_context,
-                    fill=fill,
+                return _as_form(
+                    self.gateway.complete(
+                        guard=ask_guard,
+                        model=self.model,
+                        prompt_version=prompt_version,
+                        messages=messages,
+                        schema=intent_v4.Intent,
+                        context=fill_context,
+                        fill=fill,
+                    )
                 )
 
             graph = build_fill_graph(interpret, check, refuse_on_budget=self.reset_budget_per_ask)
@@ -555,8 +894,26 @@ class AskService:
                 "attempts": attempts,
                 "fills": [_validation(state1), _validation(state2)],
             }
+            stopped = bool(state1.get("budget_stopped") or state2.get("budget_stopped"))
             if chosen.get("budget_stopped"):
                 validation["stopped"] = refusal
+            elif "second_pass" in self.settings.features and not stopped:
+                answered, second, total_cost = self._second_pass(
+                    target,
+                    question,
+                    trace_id,
+                    audit,
+                    ask_guard,
+                    view,
+                    trial,
+                    request_context,
+                    check,
+                    validation,
+                    total_cost,
+                )
+                if answered is not None:
+                    return answered
+                validation["second_pass"] = second
             audit.record(
                 AuditEntry(
                     trace_id=trace_id,
@@ -623,6 +980,7 @@ class AskService:
                     trace_id=trace_id,
                 )
             except ExecutionError as exc:
+                _log_failed_query(trace_id, exc)
                 return AskResult(
                     trace_id=trace_id,
                     schema_id=schema_id,
@@ -634,7 +992,7 @@ class AskService:
                     columns=[],
                     rows=[],
                     truncated=False,
-                    refusal=f"the query failed: {exc}",
+                    refusal=QUERY_FAILED,
                     cost_usd=total_cost,
                     model=self.model,
                     provenance=provenance,
@@ -669,6 +1027,7 @@ class AskService:
             exec1 = runner.execute(plan1, trace_id=trace_id)
             exec2 = runner.execute(plan2, trace_id=trace_id)
         except ExecutionError as exc:
+            _log_failed_query(trace_id, exc)
             audit.record(
                 AuditEntry(
                     trace_id=trace_id,
@@ -695,7 +1054,7 @@ class AskService:
                 columns=[],
                 rows=[],
                 truncated=False,
-                refusal=f"the query failed: {exc}",
+                refusal=QUERY_FAILED,
                 cost_usd=total_cost,
                 model=self.model,
                 provenance=provenance,
@@ -713,6 +1072,7 @@ class AskService:
             exec2.result.rows,
             ordered=ordered,
             row_cap=self.settings.row_cap,
+            columns=(exec1.result.columns, exec2.result.columns),
         ):
             audit.record(
                 AuditEntry(
@@ -853,14 +1213,17 @@ class AskService:
         trace_id: str,
         state: AskState,
         truncation: list[str],
+        extra: dict[str, Any] | None = None,
     ) -> AskResult:
+        """`extra` joins the validation: the other pass's, when a second pass ran."""
         execution = state.get("execution")
         refusal = state.get("refusal")
         error = state.get("execution_error")
         if error is not None:
-            refusal = f"the query failed: {error}"
+            _log_failed_query(trace_id, error)
+            refusal = QUERY_FAILED
         intent = state.get("intent")
-        validation = _validation(state)
+        validation = {**_validation(state), **(extra or {})}
         if execution is None and error is None:
             # Answered and failed executions are audited by the executor; refusals here.
             audit.record(
@@ -926,6 +1289,27 @@ def _failure_reason(exc: Exception) -> str:
     if isinstance(exc, ReplayMissError):
         return "no recorded model answer (replay mode)"
     return f"ask failed: {type(exc).__name__}"
+
+
+def _log_failed_query(trace_id: str, error: object) -> None:
+    """The driver's message, for the operator in the server log; never in the answer or
+    the ask log."""
+    log.warning("query failed for ask %s: %s", trace_id, error)
+
+
+def _as_form(result: LLMResult[Any]) -> LLMResult[Intent]:
+    """A parsed answer as the full form, whichever form the call parsed it with."""
+    value = result.value
+    form = value if type(value) is Intent else intent_v4.to_form(value)
+    return LLMResult[Intent](
+        value=form,
+        raw=result.raw,
+        cost_usd=result.cost_usd,
+        cost_source=result.cost_source,
+        replayed=result.replayed,
+        key=result.key,
+        provenance=result.provenance,
+    )
 
 
 def _intent_json(state: AskState) -> str:

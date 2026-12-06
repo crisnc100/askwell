@@ -17,6 +17,11 @@ from __future__ import annotations
 # has: keep rows that have, or have no, related rows.
 # vs_aggregate: compare a field with its own average, minimum or maximum.
 # agree: fill the intent twice in parallel; answer when both agree, ask when rows differ.
+# second_pass: after a first-pass refusal, ask once more with the full form.
+# keep_zero: count or sum related rows per row, 0 when there are none (second pass).
+# metric_math: add, subtract, multiply or divide two metrics (second pass).
+# computed3: a computed value with one computed side, three fields (second pass).
+# second_agree: the second pass fills twice and answers only when both give the same rows.
 FEATURES: frozenset[str] = frozenset(
     {
         "link_roles",
@@ -29,11 +34,23 @@ FEATURES: frozenset[str] = frozenset(
         "median",
         "two_step",
         "agree",
+        "second_pass",
+        "keep_zero",
+        "metric_math",
+        "computed3",
+        "second_agree",
     }
 )
 Features = frozenset[str]
-DEFAULT_OFF: Features = frozenset({"agree"})
+DEFAULT_OFF: Features = frozenset({"agree", "second_pass"})
 DEFAULT: Features = FEATURES - DEFAULT_OFF
+# The switches that change what `registry init` drafts. Every other switch changes only
+# how a question is answered, never a registry.
+REGISTRY_FEATURES: Features = frozenset({"inferred_links", "numeric_text"})
+# The slots only the second pass fills.
+SECOND_PASS_SLOTS: Features = frozenset({"keep_zero", "metric_math", "computed3"})
+# Every switch that changes what the second pass does.
+SECOND_PASS_SWITCHES: Features = SECOND_PASS_SLOTS | {"second_agree"}
 ALL: Features = FEATURES
 
 

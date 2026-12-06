@@ -463,3 +463,208 @@ def retry_messages(
             content=f"{feedback}\nReturn a corrected intent, or unanswerable with a reason.",
         ),
     ]
+
+
+# The second pass (feature `second_pass`): asked only after the first pass refused. It
+# describes everything interpret-v4 does, plus the slots of the full form. Its examples
+# are interpret-v4's, then one per new slot and one refusal at each new slot's edge.
+SECOND_PROMPT_VERSION = "interpret-second-v1"
+
+SECOND_EXAMPLES: list[tuple[tuple[str, ...], str, dict[str, Any]]] = [
+    (
+        ("keep_zero",),
+        "Escalated tickets for every agent, showing zero for agents without any",
+        {
+            "intent_type": "grouped_summary",
+            "entity": "agents",
+            "group_by": [{"field": "id"}],
+            "metrics": [
+                {
+                    "agg": "count",
+                    "related": "tickets",
+                    "where": [{"field": "stage", "op": "eq", "value": "escalated"}],
+                    "alias": "escalated",
+                }
+            ],
+            "order_by": [{"target": "escalated", "direction": "desc"}],
+        },
+    ),
+    (
+        ("keep_zero",),
+        "For every agent, how many different stages their tickets reached, zero if none?",
+        {
+            "intent_type": "unanswerable",
+            "unanswerable_reason": "it needs a distinct count of related values; a related "
+            "total only counts or sums rows",
+        },
+    ),
+    (
+        ("metric_math",),
+        "Per team, minutes on closed tickets minus minutes on escalated ones",
+        {
+            "intent_type": "grouped_summary",
+            "entity": "tickets",
+            "group_by": [{"field": "agents.team"}],
+            "metrics": [
+                {
+                    "agg": "sum",
+                    "field": "minutes",
+                    "where": [{"field": "stage", "op": "eq", "value": "closed"}],
+                    "alias": "closed_minutes",
+                },
+                {
+                    "agg": "sum",
+                    "field": "minutes",
+                    "where": [{"field": "stage", "op": "eq", "value": "escalated"}],
+                    "alias": "escalated_minutes",
+                },
+                {
+                    "agg": "calc",
+                    "op": "subtract",
+                    "left": "closed_minutes",
+                    "right": "escalated_minutes",
+                    "alias": "gap",
+                },
+            ],
+            "order_by": [{"target": "gap", "direction": "desc"}],
+        },
+    ),
+    (
+        ("metric_math",),
+        "How did each team's minutes move from one week to the week after?",
+        {
+            "intent_type": "unanswerable",
+            "unanswerable_reason": "it needs each period compared with the period before it, "
+            "which the intent cannot express",
+        },
+    ),
+    (
+        ("computed", "computed3"),
+        "Margin billed per team: minutes times the agent's rate less their cost rate",
+        {
+            "intent_type": "grouped_summary",
+            "entity": "tickets",
+            "group_by": [{"field": "agents.team"}],
+            "metrics": [
+                {
+                    "agg": "sum",
+                    "alias": "margin",
+                    "field": {
+                        "op": "multiply",
+                        "left": "minutes",
+                        "right": {
+                            "op": "subtract",
+                            "left": "agents.rate",
+                            "right": "agents.cost_rate",
+                        },
+                    },
+                }
+            ],
+        },
+    ),
+    (
+        ("computed", "computed3"),
+        "Per team, the sum of (rate plus cost rate) times (minutes minus days to close)",
+        {
+            "intent_type": "unanswerable",
+            "unanswerable_reason": "it needs a value computed from four values; a computed "
+            "value takes at most three fields",
+        },
+    ),
+]
+
+_SECOND_TEXT: dict[str, tuple[str, str]] = {
+    "keep_zero": (
+        """\
+- A related total, in metrics: {"agg": "count"|"sum", "related": <entity>, "field", \
+"where": [conditions], "alias"}. For each row of the base entity it counts (or sums \
+"field" of) the rows of that entity that lead to it, directly or along a chain of \
+links; a base row with none gets 0 and is kept. "field" and "where" are read from that \
+entity. Use it when every item must be listed even with nothing related ("including \
+those with none", "zero if none"): the base entity is the item, grouped by its key or label. \
+It can be sorted on and used in having, a calc or a ratio. Only count and sum, and not \
+inside per.
+""",
+        "totals of related rows that keep items with none",
+    ),
+    "metric_math": (
+        """\
+- A calc metric combines two other metrics of the same intent: {"agg": "calc", "op": \
+"add"|"subtract"|"multiply"|"divide", "left": <metric alias>, "right": <metric alias>, \
+"alias"}. Both parts are plain metrics (not a ratio or another calc); dividing by 0 \
+gives an empty value. Use it for a difference between two filtered metrics (one \
+period's total minus another's: two metrics with their own "where", then a calc). A \
+ratio may divide a calc by a metric, for a change as a fraction or percent of the \
+earlier value. A calc can be sorted on and used in having.
+""",
+        "arithmetic between two metrics (one total minus another)",
+    ),
+}
+
+_TWO_FIELDS = "Exactly two fields; it does not nest."
+_THREE_FIELDS = (
+    "One side may itself be a value computed from two fields, for three fields in all: "
+    '{"op": "multiply", "left": <field>, "right": {"op": "subtract", "left": <field>, '
+    '"right": <field>}}. At most one side is computed, and it does not nest further.'
+)
+_SECOND_OUT = {"computed3": "a value computed from more than two fields"}
+
+
+def second_system_prompt(features: Features = ALL) -> str:
+    """The second pass's instructions: interpret-v4's, with the full form's slots that
+    are switched on described and the rest named as out of reach."""
+    described = ""
+    for name, (text, _) in _FEATURE_TEXT.items():
+        if name not in features:
+            continue
+        if name == "has" and "link_roles" in features:
+            text = _HAS_NAMED_LINK
+        if name == "computed" and "computed3" in features:
+            text = text.replace(_TWO_FIELDS, _THREE_FIELDS)
+        described += text
+    for name, (text, _) in _SECOND_TEXT.items():
+        if name not in features:
+            continue
+        if name == "keep_zero" and "link_roles" in features:
+            text = text.replace(
+                "that entity.", 'that entity. When two links lead back, name one as "entity@link".'
+            )
+        described += text
+    off = [out for name, (_, out) in _FEATURE_TEXT.items() if name not in features]
+    off += [out for name, (_, out) in _SECOND_TEXT.items() if name not in features]
+    off += [out for name, out in _SECOND_OUT.items() if name not in features]
+    out_of_reach = ", ".join([*off, _ALWAYS_OUT])
+    examples = "".join(
+        f"Q: {q}\nA: {json.dumps(intent)}\n"
+        for required, q, intent in [*EXAMPLES, *SECOND_EXAMPLES]
+        if features.issuperset(required)
+    )
+    return (
+        _BEFORE_FEATURES
+        + described
+        + """\
+- unanswerable_reason: only for "unanswerable", and it must say what is missing. Leave \
+it out of every other intent.
+
+Refuse first. When a question needs something this intent cannot express, answer \
+"unanswerable" and name what is missing, rather than answer a nearby question. Still \
+out of reach: """
+        + out_of_reach
+        + """\
+. Also answer "unanswerable" when the data is not in the registry, when the question \
+needs a field that is not listed (some fields are deliberately hidden), or when it asks \
+to change data (insert, update, delete, drop). Never guess a field or a value that is \
+not listed.
+
+Examples, on a made-up schema (tickets with opened_on, closed_on, stage and minutes; \
+agents with team, rate and cost_rate; tickets.agent_id links to agents.id):
+"""
+        + examples
+    )
+
+
+def second_messages(view: PromptView, question: str) -> list[ChatMessage]:
+    return [
+        ChatMessage(role="system", content=f"{second_system_prompt(view.features)}\n{view.text}"),
+        ChatMessage(role="user", content=question),
+    ]

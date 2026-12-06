@@ -1,0 +1,223 @@
+{
+  "abort_reason": null,
+  "baseline_wins": [],
+  "deferred": {},
+  "floors": [
+    {
+      "cause": null,
+      "checks": [
+        {
+          "met": true,
+          "metric": "execution_accuracy",
+          "rate": {
+            "ci95": [
+              0.9124721793592447,
+              0.9833324968045654
+            ],
+            "n": 124,
+            "of": 129,
+            "rate": 0.9612403100775194
+          },
+          "rule": ">= 80%"
+        },
+        {
+          "met": true,
+          "metric": "wrong_answer_rate_given_answered",
+          "rate": {
+            "ci95": [
+              0.00806568008022535,
+              0.06715098984532873
+            ],
+            "n": 3,
+            "of": 127,
+            "rate": 0.023622047244094488
+          },
+          "rule": "<= 5%"
+        }
+      ],
+      "gold": null,
+      "met": true,
+      "model": "anthropic:claude-haiku-5-5",
+      "next": null,
+      "schema": "fieldservice",
+      "status_note": "with prompt interpret-v4"
+    }
+  ],
+  "gold_files": [
+    "fieldservice.jsonl"
+  ],
+  "misses": [
+    {
+      "error": null,
+      "gold": "fieldservice.jsonl",
+      "issue_codes": [],
+      "item_id": "fs-034",
+      "model": "anthropic:claude-haiku-5-5",
+      "note": "Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.",
+      "outcome": "wrong",
+      "refusal": null,
+      "schema": "fieldservice",
+      "system": "ledgerline",
+      "tag": "misread",
+      "trial": 1
+    },
+    {
+      "error": null,
+      "gold": "fieldservice.jsonl",
+      "issue_codes": [],
+      "item_id": "fs-037",
+      "model": "anthropic:claude-haiku-5-5",
+      "note": "Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.",
+      "outcome": "refused",
+      "refusal": "it needs a count of distinct months per technician, checked against every month of last quarter. Counting distinct periods per group is not expressible, and nesting the per-technician month groups would go beyond the two-step aggregation the intent supports.",
+      "schema": "fieldservice",
+      "system": "ledgerline",
+      "tag": "grammar_gap",
+      "trial": 1
+    },
+    {
+      "error": null,
+      "gold": "fieldservice.jsonl",
+      "issue_codes": [],
+      "item_id": "fs-043",
+      "model": "anthropic:claude-haiku-5-5",
+      "note": "Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.",
+      "outcome": "wrong",
+      "refusal": null,
+      "schema": "fieldservice",
+      "system": "ledgerline",
+      "tag": "misread",
+      "trial": 1
+    },
+    {
+      "error": null,
+      "gold": "fieldservice.jsonl",
+      "issue_codes": [],
+      "item_id": "fs-024",
+      "model": "anthropic:claude-haiku-5-5",
+      "note": "Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.",
+      "outcome": "wrong",
+      "refusal": null,
+      "schema": "fieldservice",
+      "system": "ledgerline",
+      "tag": "gold_issue",
+      "trial": 2
+    },
+    {
+      "error": null,
+      "gold": "fieldservice.jsonl",
+      "issue_codes": [],
+      "item_id": "fs-037",
+      "model": "anthropic:claude-haiku-5-5",
+      "note": "Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.",
+      "outcome": "refused",
+      "refusal": "it needs a count of distinct calendar months per technician (to confirm all three months of last quarter are covered), and a distinct count of periods is not expressible in this intent",
+      "schema": "fieldservice",
+      "system": "ledgerline",
+      "tag": "grammar_gap",
+      "trial": 2
+    }
+  ],
+  "notes": [
+    "sql_agent baseline not run: needs a live model (multi-step tool calls can't be honestly simulated in one pass)."
+  ],
+  "question_level": [
+    {
+      "gold": "fieldservice.jsonl",
+      "model": "anthropic:claude-haiku-5-5",
+      "right": {
+        "ci95": [
+          0.8794100655939282,
+          0.9958829127256662
+        ],
+        "n": 42,
+        "of": 43,
+        "rate": 0.9767441860465116
+      },
+      "schema": "fieldservice",
+      "system": "ledgerline"
+    }
+  ],
+  "registry_hashes": {},
+  "run_id": "v04-pass2-seen-on",
+  "simulation": null,
+  "spent_usd": 0.18380240000000017,
+  "status": "complete",
+  "table": [
+    {
+      "accuracy_given_attempted": {
+        "ci95": [
+          0.9328490101546714,
+          0.9919343199197748
+        ],
+        "n": 124,
+        "of": 127,
+        "rate": 0.9763779527559056
+      },
+      "coverage": {
+        "ci95": [
+          0.9452333688810886,
+          0.9957379296103084
+        ],
+        "n": 127,
+        "of": 129,
+        "rate": 0.9844961240310077
+      },
+      "execution_accuracy": {
+        "ci95": [
+          0.9124721793592447,
+          0.9833324968045654
+        ],
+        "n": 124,
+        "of": 129,
+        "rate": 0.9612403100775194
+      },
+      "execution_error_rate": {
+        "ci95": [
+          0.0,
+          0.01875332680605788
+        ],
+        "n": 0,
+        "of": 201,
+        "rate": 0.0
+      },
+      "false_refusal_rate": {
+        "ci95": [
+          0.004262070389691612,
+          0.05476663111891134
+        ],
+        "n": 2,
+        "of": 129,
+        "rate": 0.015503875968992248
+      },
+      "gold": "fieldservice.jsonl",
+      "items": 201,
+      "mean_cost_usd": 0.0009144398009950249,
+      "model": "anthropic:claude-haiku-5-5",
+      "p50_latency_ms": 1759.1854999773204,
+      "pending": 0,
+      "refusal_recall": {
+        "ci95": [
+          0.9493488274035422,
+          1.0
+        ],
+        "n": 72,
+        "of": 72,
+        "rate": 1.0
+      },
+      "schema": "fieldservice",
+      "system": "ledgerline",
+      "trials": 3,
+      "wrong_answer_rate_given_answered": {
+        "ci95": [
+          0.00806568008022535,
+          0.06715098984532873
+        ],
+        "n": 3,
+        "of": 127,
+        "rate": 0.023622047244094488
+      }
+    }
+  ],
+  "trials": 3
+}

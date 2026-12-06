@@ -45,6 +45,13 @@ fs-023:
     and neither kept the "at least 25" condition.'
   tag: misread
 fs-024:
+  runs:
+    v04-pass2-seen-on:
+      tag: gold_issue
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
+    v04-pass2a-seen-on:
+      tag: gold_issue
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
   note: 'Haiku 5.5 (v02-seen, v0.2 grammar): Wrong in 1 of 3 trials on the same ambiguous date as below.
     mistral-small (select-2026-11-11): Ambiguous date: "did work for last month" was read as completed
     last month; the gold uses opened last month. Both readings are defensible.'
@@ -77,6 +84,16 @@ fs-033:
     it.'
   tag: misread
 fs-034:
+  runs:
+    v04-pass2-seen-off:
+      tag: misread
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
+    v04-pass2-seen-on:
+      tag: misread
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
+    v04-pass2a-seen-on:
+      tag: misread
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
   note: 'Haiku 5.5 (v02-seen, v0.2 grammar): Wrong in 1 of 3 trials: grouped by customer id, not customer
     name. mistral-small (select-2026-11-11): The first intent was a row list from customers with filters
     on work orders; the retry grouped by customer with a year grain on an ID and filtered the same date
@@ -92,11 +109,25 @@ fs-036:
     sorted on a field that does not exist; the "at least 100 invoices" condition was dropped.'
   tag: misread
 fs-037:
+  runs:
+    v04-pass2-seen-off:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
+    v04-pass2-seen-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
+    v04-pass2a-seen-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
   note: 'Haiku 5.5 (v02-seen, v0.2 grammar): Refused correctly in 3 of 3 trials. Haiku 5.5 (select-haiku-2026-11-11):
     Needs a distinct count of months in HAVING. Refused correctly. mistral-small (select-2026-11-11):
     Needs a distinct count of months in HAVING. Refused correctly.'
   tag: grammar_gap
 fs-038:
+  runs:
+    v04-pass2-seen-off:
+      tag: misread
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
   note: 'Haiku 5.5 (v02-seen, v0.2 grammar): Refused in 1 of 3 trials, saying invoices cannot reach customers.
     They can, through work orders and sites. Haiku 5.5 (select-haiku-2026-11-11): The first intent named
     a field that does not exist; on the retry the model said invoices cannot be grouped by customer. They
@@ -118,6 +149,16 @@ fs-042:
     Needs an anti-join (sites with no work orders). Refused correctly.'
   tag: grammar_gap
 fs-043:
+  runs:
+    v04-pass2-seen-off:
+      tag: misread
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
+    v04-pass2-seen-on:
+      tag: misread
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
+    v04-pass2a-seen-on:
+      tag: misread
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
   note: 'mistral-small (select-2026-11-11): The model dropped the "at least 20 completed jobs" condition
     and sorted by job count instead of average hours.'
   tag: misread
@@ -274,6 +315,9 @@ h3-037:
   tag: grammar_gap
 h3-038:
   runs:
+    v04-pass2-on:
+      tag: misread
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-agree-off:
       tag: misread
       note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
@@ -289,6 +333,9 @@ h3-040:
   tag: builder_bug
 h3-041:
   runs:
+    v04-pass2a-on:
+      tag: builder_bug
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-agree-off:
       tag: builder_bug
       note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
@@ -299,6 +346,12 @@ h3-041:
   tag: builder_bug
 h3-045:
   runs:
+    v04-pass2-on:
+      tag: misread
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
+    v04-pass2a-on:
+      tag: misread
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-agree-off:
       tag: misread
       note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
@@ -311,11 +364,22 @@ h3-045:
 h3-047:
   note: 'Needs a duration between two dates. Before: refused in every trial. After: right with durations.'
   tag: grammar_gap
+h3-048:
+  note: 'v04-agree-off and the PR 3 gate runs (Claude Haiku 5.5, interpret-v4 first pass): wrong when the
+    model grouped by technician id alone, so the rows were (id, count) where the gold returns the technician''s
+    name; right in the trials that grouped by name.'
+  tag: misread
 h3-049:
   note: 'Needs a product of two fields. Before: refused in every trial. After: right with computed.'
   tag: grammar_gap
 h3-050:
   runs:
+    v04-pass2-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
+    v04-pass2a-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-agree-off:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
@@ -331,6 +395,12 @@ h3-057:
   tag: misread
 h3-058:
   runs:
+    v04-pass2-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
+    v04-pass2a-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-agree-off:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
@@ -342,6 +412,9 @@ h3-058:
   tag: grammar_gap
 h3-060:
   runs:
+    v04-pass2a-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-agree-off:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
@@ -367,6 +440,12 @@ h3-063:
   tag: grammar_gap
 h3-065:
   runs:
+    v04-pass2-on:
+      tag: gold_issue
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
+    v04-pass2a-on:
+      tag: gold_issue
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-agree-off:
       tag: gold_issue
       note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
@@ -385,6 +464,12 @@ h3-069:
   tag: grammar_gap
 h3-070:
   runs:
+    v04-pass2-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
+    v04-pass2a-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-agree-off:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
@@ -396,6 +481,12 @@ h3-070:
   tag: grammar_gap
 h3-071:
   runs:
+    v04-pass2-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
+    v04-pass2a-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-agree-off:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
@@ -407,6 +498,12 @@ h3-071:
   tag: grammar_gap
 h3-072:
   runs:
+    v04-pass2-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
+    v04-pass2a-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-agree-off:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
@@ -418,6 +515,12 @@ h3-072:
   tag: grammar_gap
 h3-073:
   runs:
+    v04-pass2-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
+    v04-pass2a-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-agree-off:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
@@ -429,6 +532,12 @@ h3-073:
   tag: grammar_gap
 h3-074:
   runs:
+    v04-pass2-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
+    v04-pass2a-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-agree-off:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
@@ -451,6 +560,12 @@ h3-075:
   tag: grammar_gap
 h3-076:
   runs:
+    v04-pass2-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
+    v04-pass2a-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-agree-off:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
@@ -462,6 +577,12 @@ h3-076:
   tag: grammar_gap
 h3-077:
   runs:
+    v04-pass2-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
+    v04-pass2a-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-agree-off:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
@@ -473,6 +594,12 @@ h3-077:
   tag: grammar_gap
 h3-078:
   runs:
+    v04-pass2-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
+    v04-pass2a-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-agree-off:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
@@ -484,6 +611,12 @@ h3-078:
   tag: grammar_gap
 h3-079:
   runs:
+    v04-pass2-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
+    v04-pass2a-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-agree-off:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
@@ -495,6 +628,12 @@ h3-079:
   tag: grammar_gap
 h3-080:
   runs:
+    v04-pass2-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
+    v04-pass2a-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-agree-off:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
@@ -506,6 +645,12 @@ h3-080:
   tag: grammar_gap
 h3-081:
   runs:
+    v04-pass2-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
+    v04-pass2a-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-agree-off:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
@@ -517,6 +662,12 @@ h3-081:
   tag: grammar_gap
 h3-082:
   runs:
+    v04-pass2-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
+    v04-pass2a-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-agree-off:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
@@ -528,6 +679,12 @@ h3-082:
   tag: grammar_gap
 h3-083:
   runs:
+    v04-pass2-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
+    v04-pass2a-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-agree-off:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
@@ -539,6 +696,12 @@ h3-083:
   tag: grammar_gap
 h3-084:
   runs:
+    v04-pass2-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
+    v04-pass2a-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-agree-off:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
@@ -550,6 +713,12 @@ h3-084:
   tag: grammar_gap
 h3-085:
   runs:
+    v04-pass2-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
+    v04-pass2a-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-agree-off:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
@@ -561,6 +730,12 @@ h3-085:
   tag: grammar_gap
 h3-086:
   runs:
+    v04-pass2-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
+    v04-pass2a-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-agree-off:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
@@ -572,6 +747,12 @@ h3-086:
   tag: grammar_gap
 h3-087:
   runs:
+    v04-pass2-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
+    v04-pass2a-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-agree-off:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
@@ -583,6 +764,12 @@ h3-087:
   tag: grammar_gap
 h3-088:
   runs:
+    v04-pass2-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
+    v04-pass2a-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-agree-off:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
@@ -594,6 +781,12 @@ h3-088:
   tag: grammar_gap
 h3-089:
   runs:
+    v04-pass2-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
+    v04-pass2a-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-agree-off:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
@@ -605,6 +798,12 @@ h3-089:
   tag: grammar_gap
 h3-090:
   runs:
+    v04-pass2-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
+    v04-pass2a-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-agree-off:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
@@ -616,6 +815,12 @@ h3-090:
   tag: grammar_gap
 h3-091:
   runs:
+    v04-pass2-on:
+      tag: misread
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
+    v04-pass2a-on:
+      tag: misread
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-agree-off:
       tag: misread
       note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
@@ -627,6 +832,12 @@ h3-091:
   tag: misread
 h3-092:
   runs:
+    v04-pass2-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
+    v04-pass2a-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-agree-off:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
@@ -638,6 +849,12 @@ h3-092:
   tag: grammar_gap
 h3-093:
   runs:
+    v04-pass2-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
+    v04-pass2a-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-agree-off:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
@@ -649,6 +866,12 @@ h3-093:
   tag: grammar_gap
 h3-094:
   runs:
+    v04-pass2-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
+    v04-pass2a-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-agree-off:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
@@ -661,6 +884,12 @@ h3-094:
   tag: grammar_gap
 h3-095:
   runs:
+    v04-pass2-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
+    v04-pass2a-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-agree-off:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
@@ -672,6 +901,12 @@ h3-095:
   tag: grammar_gap
 h3-096:
   runs:
+    v04-pass2-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
+    v04-pass2a-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-agree-off:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'

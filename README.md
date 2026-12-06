@@ -207,8 +207,8 @@ questions. They are examples the current model answers; `/results/` has its meas
 accuracy. In replay mode only those examples have recorded answers; any other question
 gets a 409 (the CLI exits with code 4).
 
-Each question goes through the same steps. The model makes one call (two with `agree`, see
-[Intents, validation and SQL](#intents-validation-and-sql)) and returns an
+Each question goes through the same steps. The model makes one call (two with `agree`, and more after a refusal with `second_pass`,
+see [Intents, validation and SQL](#intents-validation-and-sql)) and returns an
 intent. The validator checks it. If the intent is invalid, the model gets one retry, with
 the validator's errors in the message; a second failure is a refusal. A valid intent
 becomes SQL and runs read-only. The answer is built by code, not by a model, and the
@@ -289,7 +289,7 @@ field. [ADR-007](docs/adr/ADR-007-grammar-v02.md) explains why.
 Six more additions each have a switch (see `ASKWELL_FEATURES_OFF`):
 - **Computed values** (`computed`): a metric, selected or filtered field can be
   `{op: multiply | subtract | add, left, right}` over two numeric fields, on the base
-  entity or across many-to-one links.
+  entity or across many-to-one links. The second pass allows a third field (below).
 - **Durations** (`durations`): `{days_between: [start, end]}` in fractional days, where
   `end` may be `now`, the reference time. It goes wherever a numeric field does.
 - **Has / has none** (`has`): a filter `{has: <table>, where: [...], none: true|false}`
@@ -315,8 +315,8 @@ Six more additions each have a switch (see `ASKWELL_FEATURES_OFF`):
   order value" is a `per` over orders; "median order value by dealer" is refused for
   now. [ADR-009](docs/adr/ADR-009-two-step-median.md) explains why.
 
-**Two fills must agree** (`agree`) is the one switch that is off by default; turn it on
-with `ASKWELL_FEATURES_ON=agree`. The model fills the intent twice in parallel, each with
+**Two fills must agree** (`agree`) is off by default (so is `second_pass`, below); turn it
+on with `ASKWELL_FEATURES_ON=agree`. The model fills the intent twice in parallel, each with
 its own retry, and both calls count against the ask's budget. If a fill is refused, so is
 the ask, with that fill's reason (the first fill's when both are). If both fills validate
 to the same plan, that one query runs and answers. If the plans differ, both run and
@@ -335,6 +335,57 @@ against 5/191 ([off](evals/reports/v04-agree-off.md), [on](evals/reports/v04-agr
 Both fills tend to make the same mistake, so agreement rarely catches a wrong answer and
 often turns a right one into a question.
 
+**Second pass** (`second_pass`) is also off by default in code, so the committed replay
+report keeps reproducing; the demo turns it on with `ASKWELL_FEATURES_ON=second_pass`,
+set in `.env.beta.example`, which the hosted beta's `.env.beta` is copied from.
+It runs only after the first pass ends without a valid intent (a refusal, or no valid
+intent after its retry). It does not run after a budget stop, and a query that failed
+had a valid intent. The first pass is unchanged: it fills the `interpret-v4` form, and a
+frozen copy of that form (`askwell/core/intent_v4.py`) keeps its replay keys the same.
+The second pass asks again with `interpret-second-v1`, which describes the full form
+(`askwell/core/intent.py`), with its own retry, the same budget and kill switch, and
+`ASKWELL_SECOND_PASS_MAX_TOKENS` (2048) as the limit, because the full form runs longer.
+An answer is converted to the full form before validation, so the validator and SQL
+builder see one form.
+
+With `second_agree` (on), the second pass fills twice in parallel and answers only when
+both fills validate and their results have the same number of columns and exactly equal
+rows (integers are compared exactly, not as floats; empty results must match in width
+too). Anything else leaves the first pass's reason as the refusal, and a second pass
+that does not answer still counts its spend. The second pass never asks the person to
+choose. When any query fails, the answer says only "the query failed": a database error
+can quote a stored value or name the database's host. The server log keeps the message.
+
+The full form adds three slots, each with its own switch, and fixed validation rules:
+- **Related totals** (`keep_zero`): a `count` or `sum` metric with `related: entity` (or
+  `entity@link`) counts or sums the related rows of each base row, 0 when there are
+  none. Its `field` and `where` are read from that entity. It is allowed only in a
+  `summary` or `grouped_summary`, not inside `per`, and not with `distinct` (`related_misuse`).
+  The totals are subqueries grouped by the link key and left-joined to the base rows, so
+  base rows never multiply, and a base row with none counts 0.
+- **Arithmetic on metrics** (`metric_math`): `{agg: calc, op: add | subtract | multiply |
+  divide, left, right}` over the labels of two other plain metrics. A calc cannot read
+  a ratio, another calc, a median or a date (`calc_shape`, `calc_ref`,
+  `median_misuse`). Arithmetic is in floating point and a zero divisor gives NULL.
+- **Three-field computed values** (`computed3`): one side of a `computed` may itself be
+  a computed value of two fields; both sides computed is refused (`computed_type`).
+
+A link named with `@` must be one the registry shows the model: a link with a hidden
+column is refused as if it did not exist. Related totals and `has` filters left-join
+their many-to-one links, so a condition such as "its technician's name is empty" can
+hold for a row with an empty link; a condition that needs a value still drops it.
+
+On the 96 held-out fieldservice questions, three live trials, with `second_agree` it was
+right on 66 against 63 with the second pass off, and wrong among answered on 7/202
+(3.5%) against 5/191 (2.6%); it lost no question and refusal recall stayed 72/72
+([off](evals/reports/v04-agree-off.md), [on](evals/reports/v04-pass2a-on.md)). The second
+pass itself answered in 12 trials, 11 right. A single fill, without agreement, was
+wrong on 14/213 (6.6%), over the 5% limit, because it read some questions differently
+each trial ([report](evals/reports/v04-pass2-on.md)). On the 43 seen questions it
+answered nothing and the score stayed 40/43
+([report](evals/reports/v04-pass2a-seen-on.md)). The Spider and CSV-upload per-database
+rule of ADR-008 has not been measured for it yet.
+
 The validator (`askwell/core/validate.py`) checks an intent against the registry. It
 never raises for a bad intent; it returns typed errors such as `unknown_field`,
 `hidden_field`, `ambiguous_path` (two equally short join paths: refused, not guessed),
@@ -342,7 +393,7 @@ never raises for a bad intent; it returns typed errors such as `unknown_field`,
 [ADR-003](docs/adr/ADR-003-fan-out-rule.md)), `ambiguous_value`, `placeholder_reason`
 (a reason such as "none" in `unanswerable_reason`) and `feature_off` (an addition that is
 switched off). `ErrorCode` in that file lists them
-all.
+all. The second pass's slots add `calc_shape`, `calc_ref` and `related_misuse`.
 
 The SQL builder (`askwell/core/sqlbuild.py`) writes SQLAlchemy Core. Table and column
 names come only from the registry, and every value is a bound parameter. Joins follow
@@ -446,10 +497,14 @@ and the eval stops if one no longer matches its committed hash.
 
 With `agree` on (`ASKWELL_FEATURES_ON=agree`), the `ledgerline` and `askwell_csv` systems
 ask twice, and their checkpoint keys carry `agree=1` so a run never resumes from results
-made without it. A question Askwell answers with a clarification is its own outcome,
+made without it; with `second_pass` on they carry the second prompt version and the
+second-pass switches that are on, for the same reason. A question Askwell answers with a clarification is its own outcome,
 `clarified`: on an answerable question it counts in the accuracy denominator but is
 neither right nor wrong nor a refusal (ambiguous questions are scored on their own row), and the Results page lists it as "asked which meaning you wanted". The Spider
-registry hash check runs whenever every switch except `agree` is on.
+registry hash check runs whenever every switch that changes registry generation
+(`inferred_links`, `numeric_text`, named `REGISTRY_FEATURES` in `askwell/core/features.py`) is on;
+the other switches never turn it off. In an eval record, `detail.second_pass` is `answered`,
+`refused` or `failed` when a second pass ran, and absent otherwise.
 
 `--gold <file>` scores another gold file, such as the held-out set
 `evals/gold/holdout-v02.jsonl`, in place of fieldservice's default; it takes exactly one
@@ -541,8 +596,8 @@ On the host:
    | `OPENROUTER_API_KEY` | Only if `ASKWELL_DEFAULT_MODEL` names an OpenRouter model. Give that key a credit limit on OpenRouter too. |
    | `ASKWELL_DAILY_SPEND_CAP_USD` | The most live answers may cost per UTC day, for example `1.00`. |
    | `ASKWELL_LIVE_ANSWERS_OFF` | `1` turns live answers off. Restart the app after changing it. |
-   | `ASKWELL_FEATURES_OFF` | Features to switch off, comma-separated: `link_roles`, `inferred_links`, `numeric_text`, `computed`, `durations`, `has`, `vs_aggregate`, `median`, `two_step`. Off, Askwell drafts, prompts and refuses as it did before that feature. `compose.prod.yaml` sets `link_roles`, which failed its gate (ADR-008). |
-   | `ASKWELL_FEATURES_ON` | Features that are off by default to switch on, comma-separated. Today that is `agree`. A name in both this and `ASKWELL_FEATURES_OFF` stays off. |
+   | `ASKWELL_FEATURES_OFF` | Features to switch off, comma-separated: `link_roles`, `inferred_links`, `numeric_text`, `computed`, `durations`, `has`, `vs_aggregate`, `median`, `two_step`, `keep_zero`, `metric_math`, `computed3`, `second_agree`. Off, Askwell drafts, prompts and refuses as it did before that feature. `compose.prod.yaml` sets `link_roles`, which failed its gate (ADR-008). |
+   | `ASKWELL_FEATURES_ON` | Features that are off by default to switch on, comma-separated. Today that is `agree` and `second_pass`; the example sets `second_pass`, as the demo runs. A name in both this and `ASKWELL_FEATURES_OFF` stays off. |
 
    `compose.prod.yaml` also sets `ASKWELL_TRUST_PROXY=1`, because Caddy is the only
    client and it writes `X-Forwarded-For`. The image sets the database and data paths.

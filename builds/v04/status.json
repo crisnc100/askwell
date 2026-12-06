@@ -1,10 +1,33 @@
 {
-  "s1": {"status": "fixed"},
-  "f1": {"status": "fixed"},
-  "f2": {"status": "fixed"},
-  "f3": {"status": "fixed"},
-  "x1": {"status": "deferred", "reason": "The two gate reports are evidence of live runs, not replay targets; only replay-fieldservice must reproduce, and it does. Their recordings can't share the last-write-wins store without replacing entries other reports replay (f1). A separate recordings namespace per run is new infrastructure, out of this PR's scope.", "fix": "Give each record run its own recordings namespace and a replay flag that selects it."},
-  "x2": {"status": "fixed"},
-  "x3": {"status": "fixed"},
-  "x4": {"status": "deferred", "reason": "Only reachable with agree on, which is off by default and in the demo; the gate failed so there is no plan to turn it on. Fix before agree is ever enabled.", "fix": "On agreement or a failed execution, log every query that ran with its SQL and parameter hash."}
+  "f1": {
+    "status": "fixed"
+  },
+  "f2": {
+    "status": "fixed"
+  },
+  "f3": {
+    "status": "fixed"
+  },
+  "s1": {
+    "status": "fixed"
+  },
+  "s2": {
+    "status": "fixed"
+  },
+  "s3": {
+    "status": "fixed"
+  },
+  "x1": {
+    "status": "deferred",
+    "reason": "Fixed in 11a0f25 (rows_agree refuses a different column count, empty results included); no later pass of this review reads a fix-check fix, so the slice at the tip reviews it.",
+    "fix": "Compare column count before rows in rows_agree."
+  },
+  "x2": {
+    "status": "fixed"
+  },
+  "x3": {
+    "status": "deferred",
+    "reason": "Fixed in 45a7d51 (a failed first-pass query answers only 'the query failed'; the driver text goes to the server log); the slice at the tip reviews it.",
+    "fix": "Answer 'the query failed' without driver text on every path."
+  }
 }

@@ -117,6 +117,8 @@ class Settings(BaseSettings):
     # The interpret prompt's registry view is truncated deterministically past this size.
     prompt_budget_chars: int = 16000
     max_tokens: int = 1024
+    # The second pass (feature `second_pass`) fills the full form, which runs longer.
+    second_pass_max_tokens: int = 2048
 
     # The invite gate is gone; this is read only so a deployment that still sets it gets
     # a warning (askwell/api.py) instead of a silent no-op. Remove in the next release.

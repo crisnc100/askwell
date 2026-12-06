@@ -20,6 +20,7 @@ from askwell.core.intent import (
     COMPARISON_OPS,
     AggregateOf,
     Computed,
+    ComputedPart,
     Condition,
     DaysBetween,
     FieldExpr,
@@ -95,6 +96,9 @@ ErrorCode = Literal[
     "vs_aggregate_scope",
     "median_misuse",
     "per_misuse",
+    "calc_shape",
+    "calc_ref",
+    "related_misuse",
 ]
 
 _ALIAS = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
@@ -107,6 +111,7 @@ _PLACEHOLDER_REASONS: frozenset[str] = frozenset(
 Value = int | float | str | bool | date | datetime
 
 _OP_WORDS = {"multiply": "times", "subtract": "minus", "add": "plus"}
+_RELATED_AGGS: frozenset[str] = frozenset({"count", "sum"})
 NOW = "now"
 
 
@@ -209,6 +214,16 @@ WhereItem = Predicate | PredicateGroup | PlanExists
 
 
 @dataclass(frozen=True)
+class PlanRelated:
+    """A keep-zero total: `agg` of `field` (or of rows) over the related rows `rows`
+    selects, one total per base row. `rows` holds the related table, its own joins and
+    conditions, and the link to the base row; its `none` is unused."""
+
+    rows: PlanExists
+    field: ResolvedField | None
+
+
+@dataclass(frozen=True)
 class PlanMetric:
     label: str
     agg: str
@@ -219,6 +234,12 @@ class PlanMetric:
     denominator: str | None = None
     as_percent: bool = False
     per_field: str | None = None
+    # Set on a keep-zero total, which then has no `field` or `where` of its own.
+    related: PlanRelated | None = None
+    # calc only: add, subtract, multiply or divide, and the labels of its two metrics.
+    op: str | None = None
+    left: str | None = None
+    right: str | None = None
 
 
 @dataclass(frozen=True)
@@ -536,7 +557,9 @@ class _Validator:
         # A link names the way in to another entity; the base entity has no way in.
         links = [] if entity_slug == self.base else self._links_into(entity_slug)
         for index, rel in links:
-            if rel.from_field != link.lower():
+            # A link with a hidden column is never named to the model, so naming it is
+            # refused exactly as naming one that does not exist.
+            if rel.from_field != link.lower() or not link_shown(self.registry, rel):
                 continue
             edge = _Edge(index, rel.from_entity, rel.to_entity, rel.from_field, rel.to_field, False)
             if rel.from_entity == self.base:
@@ -578,12 +601,33 @@ class _Validator:
             return self._computed(expr, loc)
         return self._duration(expr, loc)
 
-    def _computed(self, expr: Computed, loc: str) -> tuple[ResolvedField, FieldDef] | None:
+    def _computed(
+        self, expr: Computed | ComputedPart, loc: str
+    ) -> tuple[ResolvedField, FieldDef] | None:
+        """A side that is itself computed (a `ComputedPart`, fields only) makes three
+        fields; only one side may be one."""
         if "computed" not in self.features:
             self.fail("feature_off", loc, "values computed from two fields are switched off")
             return None
+        nested = [side for side in (expr.left, expr.right) if not isinstance(side, str)]
+        if nested and "computed3" not in self.features:
+            self.fail("feature_off", loc, "values computed from three fields are switched off")
+            return None
+        if len(nested) > 1:
+            self.fail(
+                "computed_type",
+                loc,
+                "a computed value takes at most three fields: only one side may be computed",
+            )
+            return None
         parts: list[tuple[ResolvedField, FieldDef]] = []
         for side, ref in (("left", expr.left), ("right", expr.right)):
+            if not isinstance(ref, str):
+                inner = self._computed(ref, f"{loc}.{side}")
+                if inner is None:
+                    return None
+                parts.append(inner)
+                continue
             resolved = self.resolve(ref, f"{loc}.{side}")
             if resolved is None:
                 return None
@@ -592,7 +636,9 @@ class _Validator:
                 return None
             parts.append(resolved)
         (left, ldef), (right, rdef) = parts
-        label = expr.alias or f"{left.name}_{_OP_WORDS[expr.op]}_{right.name}"
+        # An inner part's alias is never a column, so it never names one.
+        alias = expr.alias if isinstance(expr, Computed) else None
+        label = alias or f"{left.name}_{_OP_WORDS[expr.op]}_{right.name}"
         return self._expression(expr.op, label, (left, right), None, (ldef, rdef))
 
     def _duration(self, expr: DaysBetween, loc: str) -> tuple[ResolvedField, FieldDef] | None:
@@ -824,12 +870,16 @@ class _Validator:
         for index, series in enumerate(intent.series):
             metric = series.metric
             if (
-                metric.agg == "ratio"
+                metric.agg in ("ratio", "calc")
                 or metric.where
                 or metric.alias is not None
                 or metric.numerator is not None
                 or metric.denominator is not None
                 or metric.as_percent
+                or metric.related is not None
+                or metric.op is not None
+                or metric.left is not None
+                or metric.right is not None
             ):
                 self.fail(
                     "series_shape",
@@ -965,20 +1015,33 @@ class _Validator:
         ]
 
     def check_has(self, item: HasFilter, loc: str) -> PlanExists | None:
-        """`has` names an entity whose rows each lead to one base row: directly, by a
-        link (`entity@link` picks one of two), or along one shortest chain of
-        many-to-one links (work orders -> sites -> customers)."""
-        assert self.base_def is not None
         if "has" not in self.features:
             self.fail("feature_off", loc, "has / has none filters are switched off")
             return None
-        name, _, link = item.has.partition("@")
+        found = self._related_rows(item.has, item.where, item.none, loc, f"{loc}.has")
+        return None if found is None else found[0]
+
+    def _related_rows(
+        self,
+        has: str,
+        where: list[Condition],
+        none: bool,
+        loc: str,
+        has_loc: str,
+        field: FieldExpr | None = None,
+    ) -> tuple[PlanExists, tuple[ResolvedField, FieldDef] | None] | None:
+        """`has` names an entity whose rows each lead to one base row: directly, by a
+        link (`entity@link` picks one of two), or along one shortest chain of
+        many-to-one links (work orders -> sites -> customers). `where` and `field` are
+        read from that entity, through many-to-one links only."""
+        assert self.base_def is not None
+        name, _, link = has.partition("@")
         if link and "link_roles" not in self.features:
-            self.fail("feature_off", f"{loc}.has", "named links are switched off")
+            self.fail("feature_off", has_loc, "named links are switched off")
             return None
         child = self._find_entity(name)
         if child is None:
-            self.fail("unknown_entity", f"{loc}.has", f"no entity {name!r}")
+            self.fail("unknown_entity", has_loc, f"no entity {name!r}")
             return None
         sub = _Validator(
             self.intent, self.registry, self.now, self.row_cap, self.features, f"h{len(self.subs)}_"
@@ -994,14 +1057,19 @@ class _Validator:
             if rel.from_entity == child and rel.to_entity == self.base and child != self.base
         ]
         if link:
-            direct = [rel for rel in direct if rel.from_field == link.lower()]
+            # As in `_linked_path`: a hidden link is never one the model can name.
+            direct = [
+                rel
+                for rel in direct
+                if rel.from_field == link.lower() and link_shown(self.registry, rel)
+            ]
         if len(direct) > 1:
             message = f"{child} points at {self.base} more than one way"
             shown = [rel for rel in direct if link_shown(self.registry, rel)]
             if "link_roles" in self.features and shown:
                 forms = ", ".join(f"{child}@{rel.from_field}" for rel in shown)
                 message += f"; name the link: {forms}"
-            self.fail("ambiguous_path", f"{loc}.has", message)
+            self.fail("ambiguous_path", has_loc, message)
             return None
         if direct:
             link_alias = sub.base_alias
@@ -1010,29 +1078,29 @@ class _Validator:
         else:
             info = sub.paths.get(self.base)
             if link or child == self.base or info is None or any(e.down for e in info.path):
-                self.fail("has_link", f"{loc}.has", f"rows of {child} do not lead to {self.base}")
+                self.fail("has_link", has_loc, f"rows of {child} do not lead to {self.base}")
                 return None
             if info.count > 1:
                 self.fail(
                     "ambiguous_path",
-                    f"{loc}.has",
+                    has_loc,
                     f"{child} leads to {self.base} more than one way",
                 )
                 return None
             if len(self.base_def.primary_key) != 1:
-                self.fail("has_link", f"{loc}.has", f"{self.base} has no single-column key")
+                self.fail("has_link", has_loc, f"{self.base} has no single-column key")
                 return None
             link_alias = sub._alias_for(info.path)
             column = parent_column = self.base_def.fields[self.base_def.primary_key[0]].column
         predicates = [
-            sub.check_condition(cond, f"{loc}.where[{index}]")
-            for index, cond in enumerate(item.where)
+            sub.check_condition(cond, f"{loc}.where[{index}]") for index, cond in enumerate(where)
         ]
+        resolved = None if field is None else sub.resolve_expr(field, f"{loc}.field")
         self.issues += sub.issues
         if sub.issues:
             return None
-        return PlanExists(
-            none=item.none,
+        exists = PlanExists(
+            none=none,
             table=sub.base_def.table,
             db_schema=sub.base_def.db_schema,
             alias=sub.base_alias,
@@ -1042,6 +1110,7 @@ class _Validator:
             joins=tuple(sub.joins),
             where=tuple(p for p in predicates if p is not None),
         )
+        return exists, resolved
 
     def _values_predicate(
         self, rfield: ResolvedField, fdef: FieldDef, op: str, raw: list[Scalar], loc: str
@@ -1238,7 +1307,15 @@ class _Validator:
         labels: set[str] = set()
         for index, series in enumerate(self.intent.series):
             loc = f"series[{index}]"
-            if series.metric.agg == "ratio" or series.alias is None:
+            metric = series.metric
+            if (
+                metric.agg in ("ratio", "calc")
+                or metric.related is not None
+                or metric.op is not None
+                or metric.left is not None
+                or metric.right is not None
+                or series.alias is None
+            ):
                 continue  # series_shape already says why
             ok, rfield = self.metric_field(series.metric, f"{loc}.metric")
             resolved = self.resolve(series.date_field, f"{loc}.date_field")
@@ -1274,7 +1351,6 @@ class _Validator:
                 ):
                     continue
                 own += _period_predicates(date_field, period)
-            metric = series.metric
             distinct = metric.distinct or metric.agg == "count_distinct"
             plan_metric = PlanMetric(label, metric.agg, rfield, distinct)
             out.append(PlanSeries(label, plan_metric, date_field, tuple(own)))
@@ -1295,6 +1371,8 @@ class _Validator:
             loc = f"{location}[{index}]"
             rfield: ResolvedField | None = None
             per_field: str | None = None
+            related: PlanRelated | None = None
+            calc = metric.op is not None or metric.left is not None or metric.right is not None
             if per is not None:
                 if not self.check_outer_metric(metric, loc, per):
                     continue
@@ -1303,6 +1381,13 @@ class _Validator:
             elif metric.agg == "median" and location == "per.metrics":
                 self.fail("median_misuse", loc, "median cannot be used inside per")
                 continue
+            elif metric.agg == "calc" or calc:
+                if not self.check_calc_shape(metric, loc):
+                    continue
+            elif metric.related is not None:
+                related = self.check_related(metric, loc, location)
+                if related is None:
+                    continue
             elif metric.agg == "ratio":
                 if (
                     metric.field is not None
@@ -1330,9 +1415,10 @@ class _Validator:
                 ok, rfield = self.metric_field(metric, loc)
                 if not ok:
                     continue
+            # A keep-zero total's `where` reads the related rows; it was checked there.
             conditions = [
                 self.check_condition(cond, f"{loc}.where[{i}]")
-                for i, cond in enumerate(metric.where)
+                for i, cond in enumerate(metric.where if related is None else [])
             ]
             where = [c for c in conditions if c is not None]
             if len(where) != len(conditions):
@@ -1373,9 +1459,80 @@ class _Validator:
                     metric.denominator,
                     metric.as_percent,
                     per_field,
+                    related,
+                    metric.op,
+                    metric.left,
+                    metric.right,
                 )
             )
         return self._check_ratio_refs(out, location)
+
+    def check_calc_shape(self, metric: Metric, loc: str) -> bool:
+        if metric.agg != "calc":
+            self.fail("calc_shape", loc, "op, left and right belong to agg calc")
+            return False
+        if "metric_math" not in self.features:
+            self.fail("feature_off", loc, "arithmetic on metrics is switched off")
+            return False
+        if (
+            metric.field is not None
+            or metric.distinct
+            or metric.where
+            or metric.numerator is not None
+            or metric.denominator is not None
+            or metric.as_percent
+            or metric.related is not None
+            or metric.op is None
+            or metric.left is None
+            or metric.right is None
+        ):
+            self.fail("calc_shape", loc, "a calc takes op, left, right and alias only")
+            return False
+        return True
+
+    def check_related(self, metric: Metric, loc: str, location: str) -> PlanRelated | None:
+        """A count or sum of the related rows of each base row. The related rows are
+        totalled per base row before they meet the base query, so the base rows never
+        multiply."""
+        assert metric.related is not None
+        if "keep_zero" not in self.features:
+            self.fail("feature_off", loc, "related totals are switched off")
+            return None
+        if location != "metrics" or self.intent.intent_type not in ("summary", "grouped_summary"):
+            self.fail(
+                "related_misuse",
+                loc,
+                "a related total is a metric of a summary or grouped_summary, not inside per",
+            )
+            return None
+        if (
+            metric.agg not in _RELATED_AGGS
+            or metric.distinct
+            or metric.numerator is not None
+            or metric.denominator is not None
+            or metric.as_percent
+        ):
+            self.fail("related_misuse", loc, "a related total is a count or a sum, not distinct")
+            return None
+        if metric.agg == "sum" and metric.field is None:
+            self.fail("value_shape", loc, "sum needs a field")
+            return None
+        found = self._related_rows(
+            metric.related, metric.where, False, loc, f"{loc}.related", metric.field
+        )
+        if found is None:
+            return None
+        rows, resolved = found
+        if resolved is None:
+            return PlanRelated(rows, None)
+        rfield, fdef = resolved
+        if metric.agg == "sum" and rfield.type not in NUMERIC_TYPES:
+            self.fail("aggregate_type", loc, "sum needs a numeric field")
+            return None
+        if metric.agg == "sum" and not fdef.aggregatable:
+            self.fail("not_aggregatable", loc, f"{metric.field} is not aggregatable")
+            return None
+        return PlanRelated(rows, rfield)
 
     def check_outer_metric(self, metric: Metric, loc: str, per: PlanPer) -> bool:
         if metric.agg == "median" and not self.check_median(metric, loc):
@@ -1386,6 +1543,10 @@ class _Validator:
             or metric.numerator is not None
             or metric.denominator is not None
             or metric.as_percent
+            or metric.related is not None
+            or metric.op is not None
+            or metric.left is not None
+            or metric.right is not None
         ):
             self.fail("per_misuse", loc, "outer metrics take only agg, field and alias")
             return False
@@ -1442,8 +1603,32 @@ class _Validator:
                         f"{dated[0]!r} is a date, and a ratio's parts must be numeric",
                     )
                     continue
+            if metric.agg == "calc" and not self._calc_refs_ok(metric, plain, location):
+                continue
             out.append(metric)
         return out
+
+    def _calc_refs_ok(
+        self, metric: PlanMetric, plain: dict[str, PlanMetric], location: str
+    ) -> bool:
+        """A calc reads two plain metrics, never a ratio or another calc, so arithmetic
+        is one level deep (a ratio may still divide a calc by a metric)."""
+        loc = f"{location}.{metric.label}"
+        parts = (metric.left or "", metric.right or "")
+        bad = [r for r in parts if r not in plain or plain[r].agg == "calc"]
+        if bad:
+            self.fail("calc_ref", loc, f"{bad[0]!r} is not a plain metric of this intent")
+            return False
+        if any(plain[r].agg == "median" for r in parts):
+            self.fail("median_misuse", loc, "a calc cannot use a median")
+            return False
+        dated = [r for r in parts if _is_temporal(plain[r])]
+        if dated:
+            self.fail(
+                "calc_ref", loc, f"{dated[0]!r} is a date, and a calc's parts must be numeric"
+            )
+            return False
+        return True
 
     def check_group_by(
         self, groups: Sequence[GroupBy], location: str = "group_by"

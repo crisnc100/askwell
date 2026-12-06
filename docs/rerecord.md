@@ -17,6 +17,11 @@ change that alters what the model is sent:
 - the fill index: with the `agree` switch on, the second fill's request carries `fill: 2`
   in its key, so it needs its own recording. The first fill keeps the key it had before,
   so existing recordings still replay with `agree` off.
+- the second pass (`second_pass` on): its requests use prompt version
+  `interpret-second-v1` (`interpret-second-v1+trialN` from the second trial), the schema
+  `SecondPassIntent`, and fill 1 or 2 when `second_agree` is on, so they need their own
+  recordings. First-pass requests keep their keys, because the first pass parses with a
+  frozen copy of the `interpret-v4` form. The token limit of a call is not part of a key.
 - a canned example question (`config/schemas.yaml`) or a gold question
 
 You will know: replay mode stops with `ReplayMissError`, and `./verify.sh` fails the step
@@ -61,8 +66,10 @@ its first line.
    can be fixed and imported again.
 
 4. **Export again.** An Askwell answer that failed validation gets one retry, which is a
-   new request. Repeat steps 2–3 until the export reports nothing pending. There is never a
-   third round: the pipeline retries once.
+   new request. Repeat steps 2–3 until the export reports nothing pending. With
+   `second_pass` off there is never a third round: the pipeline retries once. With it on,
+   a first-pass refusal starts the second pass, whose fills and their one retry each are
+   new requests, so a run can take up to four rounds.
 
 5. **Replay** and write the report:
 

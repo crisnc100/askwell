@@ -57,6 +57,7 @@ const AGG: Record<string, string> = {
   min: "Lowest",
   max: "Highest",
   ratio: "Share",
+  calc: "Calculate",
 };
 
 const ANSWER_AS: Record<string, string> = {
@@ -89,7 +90,8 @@ function fieldText(value: unknown): string {
     const between = list(value.days_between);
     if (between.length === 2) return `days from ${fieldText(between[0])} to ${fieldText(between[1])}`;
     const op = { multiply: "×", subtract: "−", add: "+" }[String(value.op)];
-    if (op) return `${fieldText(value.left)} ${op} ${fieldText(value.right)}`;
+    const side = (part: unknown) => (isObject(part) ? `(${fieldText(part)})` : fieldText(part));
+    if (op) return `${side(value.left)} ${op} ${side(value.right)}`;
   }
   return JSON.stringify(value);
 }
@@ -136,8 +138,17 @@ function metricLine(metric: unknown): Line {
     const percent = metric.as_percent === true ? ", as a percent" : "";
     return ["Share", `${String(metric.numerator)} ÷ ${String(metric.denominator)}${percent}`];
   }
-  const what = metric.field === undefined ? "rows" : fieldText(metric.field);
+  if (agg === "calc") {
+    const op = { add: "+", subtract: "−", multiply: "×", divide: "÷" }[String(metric.op)] ?? String(metric.op);
+    return ["Calculate", `${String(metric.left)} ${op} ${String(metric.right)}`];
+  }
   const where = list(metric.where).map(condition).join(" and ");
+  if (typeof metric.related === "string") {
+    const what = metric.field === undefined ? metric.related : `${fieldText(metric.field)} of ${metric.related}`;
+    const total = `${what} per row, 0 when none`;
+    return [AGG[agg] ?? agg, where ? `${total}, where ${where}` : total];
+  }
+  const what = metric.field === undefined ? "rows" : fieldText(metric.field);
   return [AGG[agg] ?? agg, where ? `${what}, where ${where}` : what];
 }
 
@@ -191,10 +202,14 @@ function namedColumns(intent: unknown): Set<string> {
     if (Array.isArray(node)) {
       for (const item of node) walk(item, key);
     } else if (isObject(node)) {
-      for (const [k, v] of Object.entries(node)) walk(v, k);
+      // A calc's left and right name metrics, not columns.
+      const calc = node.agg === "calc";
+      for (const [k, v] of Object.entries(node)) {
+        if (!(calc && (k === "left" || k === "right"))) walk(v, k);
+      }
     } else if (["field", "date_field", "other_field", "select", "days_between", "left", "right"].includes(key)) {
       add(node);
-    } else if (key === "has" && typeof node === "string") {
+    } else if ((key === "has" || key === "related") && typeof node === "string") {
       named.add(`${node}.`);
     }
   };

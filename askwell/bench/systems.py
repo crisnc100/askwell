@@ -105,6 +105,13 @@ class AskwellSystem:
         if refused and result.refusal and result.refusal.startswith("the query failed"):
             error, refused = result.refusal, False
         attempts = result.validation.get("attempts", [])
+        # Set only when a second pass ran, so earlier records read the same. A second
+        # pass whose query failed found an intent but did not answer.
+        second: dict[str, str] = {}
+        if "first_pass" in result.validation:
+            second = {"second_pass": "failed" if error is not None else "answered"}
+        elif "second_pass" in result.validation:
+            second = {"second_pass": "refused"}
         clarification_rows = (
             [[tuple(r) for r in option.rows] for option in result.clarification.options]
             if result.clarification is not None
@@ -126,6 +133,7 @@ class AskwellSystem:
                 "parse_errors": sum(a.get("parse_error") is not None for a in attempts),
                 "issue_codes": sorted({i["code"] for a in attempts for i in a["issues"]}),
                 "attempt_provenance": [a.get("provenance") for a in attempts],
+                **second,
             },
             provenance=result.provenance,
             clarification_rows=clarification_rows,

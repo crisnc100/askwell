@@ -31,6 +31,7 @@ from askwell.bench.spider import schema_for
 from askwell.bench.systems import AskwellSystem, OneShotSystem, System, raw_sql
 from askwell.config import Settings
 from askwell.core.executor import readonly_engine, run
+from askwell.core.features import SECOND_PASS_SWITCHES, Features
 from askwell.llm.budget import (
     BudgetGuard,
     Checkpoint,
@@ -60,6 +61,8 @@ class Task:
     prompt_version: str = ""
     registry_sha: str = ""
     agree: bool = False
+    # With the second pass on: its prompt version and the slots switched on.
+    second: str = ""
 
     @property
     def key(self) -> str:
@@ -87,7 +90,20 @@ class Task:
             key += f"|gold={self.item.gold}"
         if self.agree:
             key += "|agree=1"
+        if self.second:
+            key += f"|second={self.second}"
         return key
+
+
+def second_pass_for(features: Features) -> str:
+    """What a checkpoint key records of the second pass: empty when it is off, else its
+    prompt version and the second-pass switches that are on."""
+    from askwell.pipeline import service as service_module
+
+    if "second_pass" not in features:
+        return ""
+    slots = ",".join(sorted(features & SECOND_PASS_SWITCHES))
+    return f"{service_module.SECOND_PROMPT_VERSION}:{slots}"
 
 
 def prompt_version_for(system: str) -> str:
@@ -265,6 +281,7 @@ def run_eval(
             raise ValueError(f"no schema given has these items: {', '.join(missing)}")
     planned = {s: trials if item_ids else trials_for(s, trials) for s in schema_ids}
     agree_on = "agree" in settings.features
+    second = second_pass_for(settings.features)
     tasks = [
         Task(
             schema_id,
@@ -275,6 +292,7 @@ def run_eval(
             prompt_version_for(system),
             registry_sha[schema_id],
             agree=agree_on and system in ("ledgerline", "askwell_csv"),
+            second=second if system in ("ledgerline", "askwell_csv") else "",
         )
         for schema_id in schema_ids
         for model in models

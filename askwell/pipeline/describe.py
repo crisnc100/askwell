@@ -9,6 +9,7 @@ from __future__ import annotations
 from askwell.core.intent import (
     AggregateOf,
     Computed,
+    ComputedPart,
     Condition,
     DateRange,
     DaysBetween,
@@ -48,6 +49,7 @@ _EXPR_SIGNS: dict[str, str] = {
     "multiply": "times",
     "subtract": "minus",
     "add": "plus",
+    "divide": "divided by",
 }
 
 
@@ -60,11 +62,17 @@ def _field_text(expr: FieldExpr) -> str:
         return expr
     if isinstance(expr, Computed):
         sign = _EXPR_SIGNS.get(expr.op, expr.op)
-        return f"{expr.left} {sign} {expr.right}"
+        return f"{_side_text(expr.left)} {sign} {_side_text(expr.right)}"
     if isinstance(expr, DaysBetween):
         start, end = expr.days_between[0], expr.days_between[1]
         return f"days from {start} to {end}"
     return str(expr)
+
+
+def _side_text(side: str | ComputedPart) -> str:
+    if isinstance(side, str):
+        return side
+    return f"({side.left} {_EXPR_SIGNS.get(side.op, side.op)} {side.right})"
 
 
 def _scalar_text(value: Scalar | AggregateOf | None) -> str:
@@ -111,6 +119,20 @@ def _metric_text(metric: Metric, source: str) -> str:
         pct = " (%)" if metric.as_percent else ""
         base = f"ratio {metric.numerator} ÷ {metric.denominator}{pct}"
         return f"{metric.alias}: {base}" if metric.alias else base
+    if metric.agg == "calc":
+        sign = _EXPR_SIGNS.get(metric.op or "", metric.op or "")
+        base = f"{metric.left} {sign} {metric.right}"
+        return f"{metric.alias}: {base}" if metric.alias else base
+    if metric.related is not None:
+        word = _AGG_WORDS.get(metric.agg, metric.agg)
+        target = metric.related
+        if metric.field is not None:
+            target = f"{_field_text(metric.field)} over {metric.related}"
+        what = f"{word} of {target} per {source} row, 0 when none"
+        if metric.where:
+            conds = " and ".join(_condition_text(c) for c in metric.where)
+            what = f"{what}, only {metric.related} where {conds}"
+        return f"{metric.alias} ({what})" if metric.alias else what
     if metric.agg == "count_distinct":
         what = f"count of distinct {_field_text(metric.field) if metric.field else source}"
     else:
