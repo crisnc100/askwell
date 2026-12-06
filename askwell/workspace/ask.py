@@ -63,6 +63,10 @@ class ModelFailedError(WorkspaceError):
     status = 502
 
 
+class ClarificationNotFoundError(WorkspaceError):
+    status = 404
+
+
 def local_now(time_zone: str, clock: Callable[[], datetime]) -> datetime:
     """The wall-clock time in `time_zone`, without a zone (like the workspace's dates)."""
     return clock().astimezone(ZoneInfo(time_zone)).replace(tzinfo=None)
@@ -128,6 +132,21 @@ def ask_workspace(
             ) from exc
         result["explanation"] = explain(result, target.registry, workspace.fields_path)
     return result
+
+
+def pick_workspace(workspace: Workspace, trace_id: str, choice: int) -> None:
+    """Record which clarification reading the user picked in the workspace's ask_log."""
+    if workspace.meta.state != "confirmed":
+        raise WrongStateError(CONFIRM_FIRST)
+    if not workspace.audit_path.exists():
+        raise ClarificationNotFoundError("That choice could not be recorded.")
+    audit_engine = create_engine(f"sqlite:///{workspace.audit_path}")
+    try:
+        recorded = AuditLog(audit_engine).record_pick(trace_id, choice)
+    finally:
+        audit_engine.dispose()
+    if not recorded:
+        raise ClarificationNotFoundError("That choice could not be recorded.")
 
 
 _PLAIN: list[tuple[frozenset[str], str, str]] = [

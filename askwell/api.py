@@ -33,6 +33,11 @@ class AskRequest(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
 
 
+class PickRequest(BaseModel):
+    trace_id: str = Field(min_length=1, max_length=64)
+    choice: int = Field(ge=0, le=10)
+
+
 WEB_DIST = Path(__file__).resolve().parents[1] / "web" / "dist"
 
 log = logging.getLogger(__name__)
@@ -143,6 +148,12 @@ def create_app(
                 "no recorded model answer for this question; replay mode answers the "
                 "canned examples (GET /schemas/{id}/examples)",
             ) from exc
+
+    @app.post("/ask/pick")
+    def pick(request: PickRequest) -> dict[str, Any]:
+        if not svc().record_pick(request.trace_id, request.choice):
+            raise HTTPException(404, "unknown clarification choice")
+        return {"ok": True, "trace_id": request.trace_id, "choice": request.choice}
 
     if web_dir.is_dir():
         # Mounted last, so every API route above takes precedence over a file path.

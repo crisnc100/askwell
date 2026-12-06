@@ -105,6 +105,11 @@ class AskwellSystem:
         if refused and result.refusal and result.refusal.startswith("the query failed"):
             error, refused = result.refusal, False
         attempts = result.validation.get("attempts", [])
+        clarification_rows = (
+            [[tuple(r) for r in option.rows] for option in result.clarification.options]
+            if result.clarification is not None
+            else None
+        )
         return SystemAnswer(
             rows=[tuple(r) for r in result.rows],
             refused=refused,
@@ -123,6 +128,7 @@ class AskwellSystem:
                 "attempt_provenance": [a.get("provenance") for a in attempts],
             },
             provenance=result.provenance,
+            clarification_rows=clarification_rows,
         )
 
 
