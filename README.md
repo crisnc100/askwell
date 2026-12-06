@@ -336,7 +336,8 @@ Both fills tend to make the same mistake, so agreement rarely catches a wrong an
 often turns a right one into a question.
 
 **Second pass** (`second_pass`) is also off by default in code, so the committed replay
-report keeps reproducing; the demo turns it on with `ASKWELL_FEATURES_ON=second_pass`.
+report keeps reproducing; the demo turns it on with `ASKWELL_FEATURES_ON=second_pass`,
+set in `.env.beta.example`, which the hosted beta's `.env.beta` is copied from.
 It runs only after the first pass ends without a valid intent (a refusal, or no valid
 intent after its retry). It does not run after a budget stop, and a query that failed
 had a valid intent. The first pass is unchanged: it fills the `interpret-v4` form, and a
@@ -595,7 +596,7 @@ On the host:
    | `ASKWELL_DAILY_SPEND_CAP_USD` | The most live answers may cost per UTC day, for example `1.00`. |
    | `ASKWELL_LIVE_ANSWERS_OFF` | `1` turns live answers off. Restart the app after changing it. |
    | `ASKWELL_FEATURES_OFF` | Features to switch off, comma-separated: `link_roles`, `inferred_links`, `numeric_text`, `computed`, `durations`, `has`, `vs_aggregate`, `median`, `two_step`, `keep_zero`, `metric_math`, `computed3`, `second_agree`. Off, Askwell drafts, prompts and refuses as it did before that feature. `compose.prod.yaml` sets `link_roles`, which failed its gate (ADR-008). |
-   | `ASKWELL_FEATURES_ON` | Features that are off by default to switch on, comma-separated. Today that is `agree` and `second_pass`. A name in both this and `ASKWELL_FEATURES_OFF` stays off. |
+   | `ASKWELL_FEATURES_ON` | Features that are off by default to switch on, comma-separated. Today that is `agree` and `second_pass`; the example sets `second_pass`, as the demo runs. A name in both this and `ASKWELL_FEATURES_OFF` stays off. |
 
    `compose.prod.yaml` also sets `ASKWELL_TRUST_PROXY=1`, because Caddy is the only
    client and it writes `X-Forwarded-For`. The image sets the database and data paths.
