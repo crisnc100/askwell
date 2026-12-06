@@ -44,6 +44,9 @@ FEATURES: frozenset[str] = frozenset(
 Features = frozenset[str]
 DEFAULT_OFF: Features = frozenset({"agree", "second_pass"})
 DEFAULT: Features = FEATURES - DEFAULT_OFF
+# The switches that change what `registry init` drafts. Every other switch changes only
+# how a question is answered, never a registry.
+REGISTRY_FEATURES: Features = frozenset({"inferred_links", "numeric_text"})
 # The slots only the second pass fills.
 SECOND_PASS_SLOTS: Features = frozenset({"keep_zero", "metric_math", "computed3"})
 # Every switch that changes what the second pass does.
