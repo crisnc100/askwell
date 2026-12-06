@@ -59,6 +59,37 @@ def test_rule_median_misuse(registry: Registry) -> None:
     ) == ["median_misuse"]
 
 
+def test_rule_calc_shape(registry: Registry) -> None:
+    assert codes(
+        registry,
+        intent_type="summary",
+        entity="invoices",
+        metrics=[{"agg": "count", "op": "add", "left": "a", "right": "b"}],
+    ) == ["calc_shape"]
+
+
+def test_rule_calc_ref(registry: Registry) -> None:
+    assert codes(
+        registry,
+        intent_type="summary",
+        entity="invoices",
+        metrics=[
+            {"agg": "count", "alias": "n"},
+            {"agg": "calc", "op": "subtract", "left": "n", "right": "missing"},
+        ],
+    ) == ["calc_ref"]
+
+
+def test_rule_related_misuse(registry: Registry) -> None:
+    assert codes(
+        registry,
+        intent_type="grouped_summary",
+        entity="customers",
+        group_by=[{"field": "name"}],
+        metrics=[{"agg": "avg", "related": "sites", "field": "id"}],
+    ) == ["related_misuse"]
+
+
 def test_rule_per_misuse(registry: Registry) -> None:
     assert codes(
         registry,
