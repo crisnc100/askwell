@@ -182,10 +182,17 @@ def rows_agree(
     *,
     ordered: bool,
     row_cap: int,
+    columns: tuple[Sequence[str], Sequence[str]] | None = None,
 ) -> bool:
     """Two results agree only when they have the same column count and the same normalized
     rows (in order for ordered plans, as a multiset otherwise). Exact normalized equality
-    with no column-permutation search keeps worst-case work O(n log n) in the rows."""
+    with no column-permutation search keeps worst-case work O(n log n) in the rows.
+
+    `columns`, the two results' column names, makes the count hold for empty results
+    too. Only the count is compared: two fills that name the same value differently
+    (an alias) still agree."""
+    if columns is not None and len(columns[0]) != len(columns[1]):
+        return False
     a = rows_a[:row_cap]
     b = rows_b[:row_cap]
     if len(a) != len(b):
@@ -700,7 +707,11 @@ class AskService:
         ordered = bool(plan1.order_by) or bool(plan2.order_by)
         ordered = ordered or "date_series" in (plan1.intent_type, plan2.intent_type)
         if not rows_agree(
-            exec1.result.rows, exec2.result.rows, ordered=ordered, row_cap=self.settings.row_cap
+            exec1.result.rows,
+            exec2.result.rows,
+            ordered=ordered,
+            row_cap=self.settings.row_cap,
+            columns=(exec1.result.columns, exec2.result.columns),
         ):
             validation["disagreed"] = True
             return None, validation, total
@@ -993,6 +1004,7 @@ class AskService:
             exec2.result.rows,
             ordered=ordered,
             row_cap=self.settings.row_cap,
+            columns=(exec1.result.columns, exec2.result.columns),
         ):
             audit.record(
                 AuditEntry(
