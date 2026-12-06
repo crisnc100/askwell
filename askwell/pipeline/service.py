@@ -580,8 +580,9 @@ class AskService:
     ) -> tuple[AskResult | None, dict[str, Any], float]:
         """One more interpret with the full form, its own retry, the same budget and kill
         switch. Returns the result when it found a valid intent (answered, or the query
-        failed), the second pass's validation, and the ask's whole spend. With `second_agree` it fills twice and answers only when
-        both fills return the same rows."""
+        failed), the second pass's validation, and the ask's whole spend. With
+        `second_agree` it fills twice and answers only when both fills return the same
+        rows."""
         version = SECOND_PROMPT_VERSION if trial == 1 else f"{SECOND_PROMPT_VERSION}+trial{trial}"
 
         def interpret_fill(fill: int) -> Callable[[list[ChatMessage]], LLMResult[Intent]]:
