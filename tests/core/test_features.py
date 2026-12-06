@@ -12,7 +12,7 @@ from askwell.workspace.ask import _GENERAL, explain
 
 
 def test_every_feature_is_on_by_default() -> None:
-    assert DEFAULT_OFF == frozenset({"agree"})
+    assert {"agree"} == DEFAULT_OFF
     assert DEFAULT == ALL - DEFAULT_OFF
     assert Settings(_env_file=None).features == DEFAULT  # pyright: ignore[reportCallIssue]
     assert {
