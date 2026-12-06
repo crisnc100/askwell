@@ -66,8 +66,10 @@ its first line.
    can be fixed and imported again.
 
 4. **Export again.** An Askwell answer that failed validation gets one retry, which is a
-   new request. Repeat steps 2–3 until the export reports nothing pending. There is never a
-   third round: the pipeline retries once.
+   new request. Repeat steps 2–3 until the export reports nothing pending. With
+   `second_pass` off there is never a third round: the pipeline retries once. With it on,
+   a first-pass refusal starts the second pass, whose fills and their one retry each are
+   new requests, so a run can take up to four rounds.
 
 5. **Replay** and write the report:
 
