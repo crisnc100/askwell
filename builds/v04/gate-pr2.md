@@ -1,6 +1,6 @@
 # PR 2 live gate: two attempts must agree (`agree`)
 
-v0.3 held-out questions (now seen), live Haiku 5.5, interpret-v4, 3 trials each, ledgerline only, run 2026-12-05 by the orchestrator. Reports: evals/reports/v04-agree-off.md, evals/reports/v04-agree-on.md.
+v0.3 held-out questions (now seen), live Haiku 5.5, interpret-v4, 3 trials each, ledgerline only, run 2026-12-05 by the orchestrator. Reports: evals/reports/v04-agree-off.md, evals/reports/v04-agree-on.md. Their recordings are not committed: both runs wrote to the one shared recordings file, where the later run's entries replace the earlier's, so committing them would have changed answers other reports replay.
 
 | | agree off | agree on |
 |---|---|---|
