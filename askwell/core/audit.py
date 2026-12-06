@@ -10,7 +10,7 @@ import hashlib
 import json
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, cast
 
 from sqlalchemy import (
     Column,
@@ -110,14 +110,17 @@ class AuditLog:
             validation_raw: Any = json.loads(str(row["validation"]))
             if not isinstance(validation_raw, dict):
                 return False
-            validation: dict[str, Any] = validation_raw
+            validation = cast(dict[str, Any], validation_raw)
             options_raw: Any = validation.get("options")
-            if not isinstance(options_raw, list) or choice >= len(options_raw):
+            if not isinstance(options_raw, list):
                 return False
-            picked_raw: Any = options_raw[choice]
+            options = cast(list[Any], options_raw)
+            if choice >= len(options):
+                return False
+            picked_raw: Any = options[choice]
             if not isinstance(picked_raw, dict):
                 return False
-            picked: dict[str, Any] = picked_raw
+            picked = cast(dict[str, Any], picked_raw)
             validation["picked"] = choice
             conn.execute(
                 update(ask_log)

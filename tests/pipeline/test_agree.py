@@ -470,7 +470,7 @@ def test_describe_intent_renders_each_intent_shape_plainly() -> None:
                 "metrics": [{"agg": "sum", "field": "minutes", "alias": "agent_minutes"}],
                 "having": [{"metric": "agent_minutes", "op": "gt", "value": 10}],
             },
-            "metrics": [{"agg": "median", "field": "agent_minutes", "alias": "med"}],
+            "metrics": [{"agg": "median", "field": "agent_minutes", "alias": "median_minutes"}],
         }
     )
     p_text = describe_intent(per_intent)

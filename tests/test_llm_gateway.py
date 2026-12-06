@@ -380,13 +380,19 @@ def test_parallel_gateway_calls_share_budget_reservation_atomically() -> None:
         release.wait(timeout=5.0)
         return ok({"label": "a", "score": 1}, cost=0.0005)
 
-    # Worst case for MESSAGES + Answer schema at PRICE is ~0.0007; limit 0.0011 fits 1, not 2.
+    from askwell.llm.replay import canonical_json
+
+    prompt_bytes = len(canonical_json([m.model_dump() for m in MESSAGES]).encode("utf-8")) + len(
+        canonical_json(Answer.model_json_schema()).encode("utf-8")
+    )
+    one_call_worst = worst_case_cost(PRICE, prompt_bytes, 100)
+    # Limit fits one in-flight call's worst case, not two concurrently.
     gw = Gateway(
         mode="live",
         store=None,
         transport=slow_transport,
         price_lookup=lambda _m: PRICE,
-        guard=BudgetGuard(0.0011),
+        guard=BudgetGuard(one_call_worst * 1.5),
         max_tokens=100,
     )
     with ThreadPoolExecutor(max_workers=2) as pool:
@@ -394,9 +400,13 @@ def test_parallel_gateway_calls_share_budget_reservation_atomically() -> None:
             gw.complete, model=MODEL, prompt_version="v1", messages=MESSAGES, schema=Answer, fill=1
         )
         assert started.wait(timeout=5.0)
-        with pytest.raises(BudgetExceededError):
-            gw.complete(model=MODEL, prompt_version="v1", messages=MESSAGES, schema=Answer, fill=2)
-        release.set()
+        try:
+            with pytest.raises(BudgetExceededError):
+                gw.complete(
+                    model=MODEL, prompt_version="v1", messages=MESSAGES, schema=Answer, fill=2
+                )
+        finally:
+            release.set()
         assert f1.result().value.label == "a"
     assert len(called) == 1
     assert gw.guard is not None
