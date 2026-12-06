@@ -241,6 +241,13 @@ demo-urgent-by-region:
     Grouping work orders by the customer region answers it.'
   tag: misread
 h3-005:
+  runs:
+    v04-agree-off:
+      tag: misread
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
+    v04-agree-on:
+      tag: misread
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Wrong in 2 of 3 trials (3 of 3 before): asked for a fraction, it returned a percentage (ratio
     with as_percent), where the gold returns the fraction.'
   tag: misread
@@ -254,11 +261,25 @@ h3-031:
   note: 'Needs a difference of two fields. Before: refused in every trial. After: right with computed.'
   tag: grammar_gap
 h3-037:
+  runs:
+    v04-agree-off:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
+    v04-agree-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Refused in every trial, before and after: it needs a count per customer that keeps customers
     with no sites (zero rows), which needs the count on the one side without a fan-out, which the intent
     cannot express.'
   tag: grammar_gap
 h3-038:
+  runs:
+    v04-agree-off:
+      tag: misread
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
+    v04-agree-on:
+      tag: misread
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Wrong in 1 of 3 trials (3 of 3 before): it grouped by the customer id alone, without the customer
     name the gold returns.'
   tag: misread
@@ -267,9 +288,23 @@ h3-040:
     right; v0.3 groups by the id and the name (PR-1).'
   tag: builder_bug
 h3-041:
+  runs:
+    v04-agree-off:
+      tag: builder_bug
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
+    v04-agree-on:
+      tag: builder_bug
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Before: wrong in every trial for the same name merge as h3-040. After: right.'
   tag: builder_bug
 h3-045:
+  runs:
+    v04-agree-off:
+      tag: misread
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
+    v04-agree-on:
+      tag: misread
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Wrong in 1 of 3 trials (right in 3 of 3 before): it grouped by site id without the site name
     the gold returns.'
   tag: misread
@@ -280,6 +315,13 @@ h3-049:
   note: 'Needs a product of two fields. Before: refused in every trial. After: right with computed.'
   tag: grammar_gap
 h3-050:
+  runs:
+    v04-agree-off:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
+    v04-agree-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Refused in every trial, before and after: it needs a count per technician that keeps technicians
     with none (zero rows); grouping from the jobs side drops them and the other side fans out, which the
     intent cannot express.'
@@ -288,10 +330,24 @@ h3-057:
   note: 'Before: refused in 1 of 3 trials, right in the others. After: right in every trial.'
   tag: misread
 h3-058:
+  runs:
+    v04-agree-off:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
+    v04-agree-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Refused in 2 of 3 trials, wrong in 1 (refused in every trial before): it needs one row per computed
     age bucket; the wrong trial put the buckets in columns of one row.'
   tag: grammar_gap
 h3-060:
+  runs:
+    v04-agree-off:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
+    v04-agree-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Refused in every trial, before and after: it needs every catalogue part including unused ones
     with zero units, a count that keeps zero rows, which the intent cannot express.'
   tag: grammar_gap
@@ -299,10 +355,24 @@ h3-061:
   note: 'Needs a product of two fields. Before: refused in every trial. After: right with computed.'
   tag: grammar_gap
 h3-063:
+  runs:
+    v04-agree-off:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
+    v04-agree-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Refused in every trial, before and after: it needs quantity times (price minus cost), a computed
     value of three fields, which the intent cannot express.'
   tag: grammar_gap
 h3-065:
+  runs:
+    v04-agree-off:
+      tag: gold_issue
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
+    v04-agree-on:
+      tag: gold_issue
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Wrong in every trial after (refused before), but the answer is the gold''s: the gold returns
     3,649 rows with no order, past the 1,000-row cap; Askwell returns the first 1,000 by work order, all
     with the gold''s values, while the unordered gold cut to the same cap keeps other rows.'
@@ -314,110 +384,299 @@ h3-069:
   note: 'Needs a product of two fields. Before: refused in every trial. After: right with computed.'
   tag: grammar_gap
 h3-070:
+  runs:
+    v04-agree-off:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
+    v04-agree-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Refused in every trial, before and after: it needs a segment total beside each customer''s total,
     which the intent cannot express.'
   tag: grammar_gap
 h3-071:
+  runs:
+    v04-agree-off:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
+    v04-agree-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Refused in every trial, before and after: it needs the change between two quarters'' totals per
     customer, which the intent cannot express.'
   tag: grammar_gap
 h3-072:
+  runs:
+    v04-agree-off:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
+    v04-agree-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Refused in every trial, before and after: it needs "every site has" a recent completed job (a
     universal condition over related rows), which the intent cannot express.'
   tag: grammar_gap
 h3-073:
+  runs:
+    v04-agree-off:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
+    v04-agree-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Refused in every trial, before and after: it needs a comparison with the average per segment;
     compare-with-an-aggregate refuses grouped comparisons by design, which the intent cannot express.'
   tag: grammar_gap
 h3-074:
+  runs:
+    v04-agree-off:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
+    v04-agree-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Refused in every trial, before and after: it needs each customer''s first completed job date
     as a value to group by, which the intent cannot express.'
   tag: grammar_gap
 h3-075:
+  runs:
+    v04-agree-off:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
+    v04-agree-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Refused in every trial, before and after: it needs the difference between two grouped counts
     per site, which the intent cannot express.'
   tag: grammar_gap
 h3-076:
+  runs:
+    v04-agree-off:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
+    v04-agree-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Refused in every trial, before and after: it needs the gap between consecutive jobs (a window
     function), which the intent cannot express.'
   tag: grammar_gap
 h3-077:
+  runs:
+    v04-agree-off:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
+    v04-agree-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Refused in every trial, before and after: it needs the top site within each customer (a rank
     within groups), which the intent cannot express.'
   tag: grammar_gap
 h3-078:
+  runs:
+    v04-agree-off:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
+    v04-agree-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Refused in every trial, before and after: it needs each repair matched to a later repair at the
     same site, which the intent cannot express.'
   tag: grammar_gap
 h3-079:
+  runs:
+    v04-agree-off:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
+    v04-agree-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Refused in every trial, before and after: it needs each technician compared with a pooled mean
     of the others, which the intent cannot express.'
   tag: grammar_gap
 h3-080:
+  runs:
+    v04-agree-off:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
+    v04-agree-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Refused in every trial, before and after: it needs a dense rank within each skill level (a window
     function), which the intent cannot express.'
   tag: grammar_gap
 h3-081:
+  runs:
+    v04-agree-off:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
+    v04-agree-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Refused in every trial, before and after: it needs the longest streak of consecutive days (a
     window function), which the intent cannot express.'
   tag: grammar_gap
 h3-082:
+  runs:
+    v04-agree-off:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
+    v04-agree-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Refused in every trial, before and after: it needs a ranking by a difference of three aggregates,
     which the intent cannot express.'
   tag: grammar_gap
 h3-083:
+  runs:
+    v04-agree-off:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
+    v04-agree-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Refused in every trial, before and after: it needs a median and percentiles, which the intent
     cannot express.'
   tag: grammar_gap
 h3-084:
+  runs:
+    v04-agree-off:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
+    v04-agree-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Refused in every trial, before and after: it needs the longest job within each quarter and type
     (a rank within groups), which the intent cannot express.'
   tag: grammar_gap
 h3-085:
+  runs:
+    v04-agree-off:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
+    v04-agree-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Refused in every trial, before and after: it needs a running total across months (a window function),
     which the intent cannot express.'
   tag: grammar_gap
 h3-086:
+  runs:
+    v04-agree-off:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
+    v04-agree-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Refused in every trial, before and after: it needs the previous month''s revenue on each row
     (a window function), which the intent cannot express.'
   tag: grammar_gap
 h3-087:
+  runs:
+    v04-agree-off:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
+    v04-agree-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Refused in every trial, before and after: it needs a median and a percentile over per-customer
     means, which the intent cannot express.'
   tag: grammar_gap
 h3-088:
+  runs:
+    v04-agree-off:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
+    v04-agree-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Refused in every trial, before and after: it needs each customer''s first invoice month as a
     value to compare, which the intent cannot express.'
   tag: grammar_gap
 h3-089:
+  runs:
+    v04-agree-off:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
+    v04-agree-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Refused in every trial, before and after: it needs a running total across the ranked customers,
     which the intent cannot express.'
   tag: grammar_gap
 h3-090:
+  runs:
+    v04-agree-off:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
+    v04-agree-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Refused in every trial, before and after: it needs the top three parts within each category (a
     rank within groups), which the intent cannot express.'
   tag: grammar_gap
 h3-091:
+  runs:
+    v04-agree-off:
+      tag: misread
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
+    v04-agree-on:
+      tag: misread
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Refused in every trial: after, the answer was cut off at the completion limit each time, so
     it could not be read as an intent. Refused in every trial before.'
   tag: misread
 h3-092:
+  runs:
+    v04-agree-off:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
+    v04-agree-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Refused in every trial, before and after: it needs parts used in both quarters (a set intersection),
     which the intent cannot express.'
   tag: grammar_gap
 h3-093:
+  runs:
+    v04-agree-off:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
+    v04-agree-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Refused in every trial, before and after: it needs pairs of parts on the same job (a self-join),
     which the intent cannot express.'
   tag: grammar_gap
 h3-094:
+  runs:
+    v04-agree-off:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
+    v04-agree-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Refused in every trial, before and after: it needs each job''s parts cost summed, then averaged
     per technician (an aggregate of an aggregate); one trial was cut off at the completion limit, which
     the intent cannot express.'
   tag: grammar_gap
 h3-095:
+  runs:
+    v04-agree-off:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
+    v04-agree-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Refused in every trial, before and after: it needs a segment total beside each part category''s
     value, which the intent cannot express.'
   tag: grammar_gap
 h3-096:
+  runs:
+    v04-agree-off:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
+    v04-agree-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Refused in every trial, before and after: it needs a median, which the intent cannot express.'
   tag: grammar_gap
