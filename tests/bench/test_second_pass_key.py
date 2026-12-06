@@ -78,3 +78,20 @@ def test_an_eval_record_says_whether_the_second_pass_ran_and_how_it_ended() -> N
     assert "second_pass" not in detail(plain)
     assert detail({**plain, "second_pass": plain})["second_pass"] == "refused"
     assert detail({**plain, "first_pass": plain})["second_pass"] == "answered"
+
+
+def test_a_second_pass_whose_query_failed_is_recorded_as_failed() -> None:
+    service = _Service({"ok": False, "attempts": [], "first_pass": {"ok": False}})
+    service_refusal = "the query failed"
+    system = AskwellSystem(service, "fieldservice")  # type: ignore[arg-type]
+    original = service.ask
+
+    def ask(*args: Any, **kwargs: Any) -> AskResult:
+        result = original(*args, **kwargs)
+        result.refusal = service_refusal
+        return result
+
+    service.ask = ask  # type: ignore[method-assign]
+    answer = system.answer(ITEM, 1, None)
+    assert answer.error == service_refusal
+    assert answer.detail["second_pass"] == "failed"
