@@ -1,63 +1,20 @@
 {
   "mode": "pr",
-  "purpose": "Prepare an honest v0.4 measurement before any accuracy code: the gold format and scorer gain an ambiguous category and a clarified outcome, check_holdout treats the v0.3 held-out set as seen and validates ambiguous readings and the row cap, and a new blind held-out set is sealed (hash only) before any v0.4 code.",
-  "mechanism": "askwell/gold.py: GoldItem gains category 'ambiguous' with 2-3 readings (description, gold_sql, ordered); its top-level gold_sql is null. askwell/bench/run.py: a 'clarified' outcome is recorded with candidate rows; ambiguous items are scored by one-to-one matching of gold readings to candidates (asked well), answered-without-asking when rows match any one reading, wrong when they match none, refused otherwise. askwell/bench/metrics.py: in_schema clarified is not right, not attempted, not a false refusal, and has its own rate; refusal items (out_of_schema, should_refuse only) count clarified as a miss; ambiguous items get their own summary and never enter the in_schema accuracy or refusal recall. askwell/bench/report.py and report_schema.py: reports carry the new fields; evals/report.schema.json regenerated; existing reports unchanged. scripts/select_model.py: refusal gate counts only out_of_schema and should_refuse. scripts/check_holdout.py: holdout-v03.jsonl added to the seen sets; default counts include 10 ambiguous; each reading must run read-only, be deterministic and non-empty, readings of one item must differ; unordered answers over 1,000 rows are flagged; any file name is accepted. web/src/results.ts parses the new fields and shows nothing new. evals/gold/MANIFEST.json holds holdout-v04.jsonl under pending (revision 9).",
-  "decisions": "Clarification is scored separately rather than as a refusal or a wrong answer (Cristian, 2026-12-05). Answering an ambiguous question with one valid reading is 'answered without asking', not wrong. Asked well needs a one-to-one reading match, because the comparator tolerates extra columns. The v0.4 set stays outside the repo until the code freezes, so no builder can tune to it; only its hash is committed. Rejected: putting ambiguous items into the 96-question accuracy.",
-  "readers": "evals/gold/README.md and docs/adr: people running or auditing the evals. Comments: the next maintainer of the scorer and checker.",
-  "base": "1d726fa",
+  "purpose": "PR 2 of the v0.4 accuracy plan: test whether two independent fills that must agree cut wrong answers, with a 'which did you mean?' clarification when they disagree. The live gate failed (56/96 vs 63/96 right, wrong answers unchanged), so it ships behind the switch `agree`, off by default, with the measurement committed as evidence.",
+  "mechanism": "askwell/core/features.py: new feature `agree`, the only one off by default (DEFAULT_OFF); ASKWELL_FEATURES_ON turns it on (askwell/config.py); off wins over on. askwell/pipeline/service.py and graph.py: with agree on, the intent is filled twice in parallel (each with its own retry); both refuse -> refuse; one refuses -> refuse with its reason; both validate -> both run, and rows_agree compares results exactly (same column count, same rows as a multiset of normalized values, same order for ordered plans; normalize_cell from askwell/bench/compare.py) -> answer once if equal, else a clarification with both readings described in plain words by askwell/pipeline/describe.py and each reading's answer. The model never sees rows. askwell/api.py and askwell/workspace/api.py + ask.py: a pick endpoint records the chosen reading in the ask log (askwell/core/audit.py record_pick). web/src/main.ts, api.ts, try.css: the try page shows the two choices; picking shows that answer; saves are serialized so the log records the last choice shown. askwell/llm/replay.py and gateway.py: replay keys carry a fill index (fill 1 keeps the old key). askwell/llm/budget.py: reserve/settle are atomic so both fills count against the budget. askwell/bench/systems.py and run.py: eval records clarified with clarification_rows; task keys carry agree=1. askwell/bench/spider.py: the registry hash check runs whenever every feature except agree is on. web/src/results.ts lists clarified misses as 'asked which meaning you wanted'. evals/reports/v04-agree-off and v04-agree-on hold the gate; builds/v04/gate-pr2.md the verdict.",
+  "decisions": "Ship switched off rather than drop it (Cristian, 2026-12-05): the gate showed it turns 7 right answers into questions or refusals and removes 1 wrong one, because both fills tend to make the same mistake. One refusing fill means refuse (the safe choice). Agreement is exact equality, not the scorer's column-permutation matching, to bound the work per ask. Gate recordings are not committed because the recordings store is last-write-wins.",
+  "readers": "README and ADRs: people running or evaluating Askwell. Comments: the next maintainer of the pipeline.",
+  "base": "origin/main",
   "docMap": [
-    {
-      "behavior": "ambiguous gold category and its item format",
-      "docs": [
-        "evals/gold/README.md"
-      ]
-    },
-    {
-      "behavior": "clarified outcome and how each category scores it",
-      "docs": [
-        "evals/gold/README.md",
-        "docs/adr/ADR-006-benchmark-methodology.md"
-      ]
-    },
-    {
-      "behavior": "check_holdout: v0.3 as seen, ambiguous checks, row cap",
-      "docs": [
-        "evals/gold/README.md"
-      ]
-    },
-    {
-      "behavior": "v0.4 held-out sealed as pending",
-      "docs": [
-        "evals/gold/README.md"
-      ]
-    },
-    {
-      "behavior": "model-selection refusal gate excludes ambiguous",
-      "docs": []
-    },
-    {
-      "behavior": "report schema and results page accept new fields",
-      "docs": []
-    }
+    {"behavior": "the agree switch, off by default, and ASKWELL_FEATURES_ON", "docs": ["README.md", "docs/adr/ADR-008-accuracy-v03.md"]},
+    {"behavior": "two fills, agreement, clarification and pick", "docs": ["README.md"]},
+    {"behavior": "replay keys per fill", "docs": ["docs/rerecord.md"]},
+    {"behavior": "clarified misses on the results page", "docs": []},
+    {"behavior": "spider hash check with agree off", "docs": []},
+    {"behavior": "atomic budget holds for parallel fills", "docs": []}
   ],
   "untouchable": [
-    "builds/v04/plan.md",
-    "builds/v04/advisor-1.md",
-    "builds/v04/advisor-2.md",
-    "builds/v04/brief-pr1.md",
-    "builds/v04/fix-pr1.md",
-    "builds/v04/holdout-writer-brief.md",
-    "PRODUCT.md",
-    "./README.md",
-    "docs/build-log.md",
-    "evals/gold/*.jsonl",
-    "evals/gold/*.json",
-    "evals/gold/CHANGELOG.md",
-    "evals/gold/*.py",
-    "evals/reports/**",
-    "evals/runs/**",
-    "evals/triage/**",
-    "evals/*.yaml",
-    "evals/*.json"
+    "builds/**", "PRODUCT.md", "docs/build-log.md",
+    "evals/gold/**", "evals/reports/**", "evals/runs/**", "evals/recordings/**", "evals/triage/**", "evals/*.yaml", "evals/*.json"
   ]
 }
