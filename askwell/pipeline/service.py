@@ -46,8 +46,8 @@ from askwell.pipeline.prompt import (
 )
 
 log = logging.getLogger("askwell.ask")
-# What an agree or second-pass ask says when its query fails. The driver's message is
-# left out: a database error can quote a stored value.
+# What an ask says when its query fails. The driver's message is left out of the answer:
+# a database error can quote a stored value, or name the database's host and port.
 QUERY_FAILED = "the query failed"
 
 
@@ -638,7 +638,6 @@ class AskService:
             state,
             view.truncation,
             extra,
-            error_detail=False,
         )
         return result, _validation(state), total
 
@@ -1146,16 +1145,15 @@ class AskService:
         state: AskState,
         truncation: list[str],
         extra: dict[str, Any] | None = None,
-        error_detail: bool = True,
     ) -> AskResult:
-        """`extra` joins the validation: the other pass's, when a second pass ran.
-        Without `error_detail`, a failed query's refusal leaves out the driver's
-        message."""
+        """`extra` joins the validation: the other pass's, when a second pass ran."""
         execution = state.get("execution")
         refusal = state.get("refusal")
         error = state.get("execution_error")
         if error is not None:
-            refusal = f"{QUERY_FAILED}: {error}" if error_detail else QUERY_FAILED
+            # Kept for the operator in the server log, never in the answer.
+            log.warning("query failed for ask %s: %s", trace_id, error)
+            refusal = QUERY_FAILED
         intent = state.get("intent")
         validation = {**_validation(state), **(extra or {})}
         if execution is None and error is None:
