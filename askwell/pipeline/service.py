@@ -46,6 +46,9 @@ from askwell.pipeline.prompt import (
 )
 
 log = logging.getLogger("askwell.ask")
+# What an agree or second-pass ask says when its query fails. The driver's message is
+# left out: a database error can quote a stored value.
+QUERY_FAILED = "the query failed"
 
 
 class SecondPassIntent(Intent):
@@ -621,7 +624,14 @@ class AskService:
         if state.get("plan") is None:
             return None, _validation(state), total
         result = self._result(
-            audit, target.schema_id, question, trace_id, state, view.truncation, extra
+            audit,
+            target.schema_id,
+            question,
+            trace_id,
+            state,
+            view.truncation,
+            extra,
+            error_detail=False,
         )
         return result, _validation(state), total
 
@@ -684,8 +694,8 @@ class AskService:
         try:
             exec1 = runner.execute(plan1, trace_id=trace_id)
             exec2 = exec1 if plan1 == plan2 else runner.execute(plan2, trace_id=trace_id)
-        except ExecutionError as exc:
-            validation["error"] = f"the query failed: {exc}"
+        except ExecutionError:
+            validation["error"] = QUERY_FAILED
             return None, validation, total
         ordered = bool(plan1.order_by) or bool(plan2.order_by)
         ordered = ordered or "date_series" in (plan1.intent_type, plan2.intent_type)
@@ -892,7 +902,7 @@ class AskService:
                     model=self.model,
                     trace_id=trace_id,
                 )
-            except ExecutionError as exc:
+            except ExecutionError:
                 return AskResult(
                     trace_id=trace_id,
                     schema_id=schema_id,
@@ -904,7 +914,7 @@ class AskService:
                     columns=[],
                     rows=[],
                     truncated=False,
-                    refusal=f"the query failed: {exc}",
+                    refusal=QUERY_FAILED,
                     cost_usd=total_cost,
                     model=self.model,
                     provenance=provenance,
@@ -938,7 +948,7 @@ class AskService:
         try:
             exec1 = runner.execute(plan1, trace_id=trace_id)
             exec2 = runner.execute(plan2, trace_id=trace_id)
-        except ExecutionError as exc:
+        except ExecutionError:
             audit.record(
                 AuditEntry(
                     trace_id=trace_id,
@@ -965,7 +975,7 @@ class AskService:
                 columns=[],
                 rows=[],
                 truncated=False,
-                refusal=f"the query failed: {exc}",
+                refusal=QUERY_FAILED,
                 cost_usd=total_cost,
                 model=self.model,
                 provenance=provenance,
@@ -1124,13 +1134,16 @@ class AskService:
         state: AskState,
         truncation: list[str],
         extra: dict[str, Any] | None = None,
+        error_detail: bool = True,
     ) -> AskResult:
-        """`extra` joins the validation: the other pass's, when a second pass ran."""
+        """`extra` joins the validation: the other pass's, when a second pass ran.
+        Without `error_detail`, a failed query's refusal leaves out the driver's
+        message."""
         execution = state.get("execution")
         refusal = state.get("refusal")
         error = state.get("execution_error")
         if error is not None:
-            refusal = f"the query failed: {error}"
+            refusal = f"{QUERY_FAILED}: {error}" if error_detail else QUERY_FAILED
         intent = state.get("intent")
         validation = {**_validation(state), **(extra or {})}
         if execution is None and error is None:
