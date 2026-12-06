@@ -229,9 +229,9 @@ def test_rows_agree_checks_both_directions_so_extra_columns_do_not_agree(
     narrow = [("Acme",), ("Beta",)]
     assert not rows_agree(wide, narrow, ordered=False, row_cap=100)
     assert not rows_agree(narrow, wide, ordered=False, row_cap=100)
-    # Same width with reordered columns agrees.
+    # Same width with reordered columns disagrees (no column-permutation search).
     swapped = [("Acme", 1), ("Beta", 2)]
-    assert rows_agree(wide, swapped, ordered=False, row_cap=100)
+    assert not rows_agree(wide, swapped, ordered=False, row_cap=100)
     # Ordered results in opposite order do not agree.
     assert not rows_agree([(1,), (2,)], [(2,), (1,)], ordered=True, row_cap=100)
 
