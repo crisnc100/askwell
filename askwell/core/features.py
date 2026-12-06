@@ -21,6 +21,7 @@ from __future__ import annotations
 # keep_zero: count or sum related rows per row, 0 when there are none (second pass).
 # metric_math: add, subtract, multiply or divide two metrics (second pass).
 # computed3: a computed value with one computed side, three fields (second pass).
+# second_agree: the second pass fills twice and answers only when both give the same rows.
 FEATURES: frozenset[str] = frozenset(
     {
         "link_roles",
@@ -37,6 +38,7 @@ FEATURES: frozenset[str] = frozenset(
         "keep_zero",
         "metric_math",
         "computed3",
+        "second_agree",
     }
 )
 Features = frozenset[str]
@@ -44,6 +46,8 @@ DEFAULT_OFF: Features = frozenset({"agree", "second_pass"})
 DEFAULT: Features = FEATURES - DEFAULT_OFF
 # The slots only the second pass fills.
 SECOND_PASS_SLOTS: Features = frozenset({"keep_zero", "metric_math", "computed3"})
+# Every switch that changes what the second pass does.
+SECOND_PASS_SWITCHES: Features = SECOND_PASS_SLOTS | {"second_agree"}
 ALL: Features = FEATURES
 
 

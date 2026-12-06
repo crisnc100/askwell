@@ -31,7 +31,7 @@ from askwell.bench.spider import schema_for
 from askwell.bench.systems import AskwellSystem, OneShotSystem, System, raw_sql
 from askwell.config import Settings
 from askwell.core.executor import readonly_engine, run
-from askwell.core.features import SECOND_PASS_SLOTS, Features
+from askwell.core.features import SECOND_PASS_SWITCHES, Features
 from askwell.llm.budget import (
     BudgetGuard,
     Checkpoint,
@@ -96,12 +96,13 @@ class Task:
 
 
 def second_pass_for(features: Features) -> str:
-    """What a checkpoint key records of the second pass: empty when it is off."""
+    """What a checkpoint key records of the second pass: empty when it is off, else its
+    prompt version and the second-pass switches that are on."""
     from askwell.pipeline import service as service_module
 
     if "second_pass" not in features:
         return ""
-    slots = ",".join(sorted(features & SECOND_PASS_SLOTS))
+    slots = ",".join(sorted(features & SECOND_PASS_SWITCHES))
     return f"{service_module.SECOND_PROMPT_VERSION}:{slots}"
 
 
