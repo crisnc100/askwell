@@ -752,7 +752,8 @@ class AskService:
         try:
             exec1 = runner.execute(plan1, trace_id=trace_id)
             exec2 = exec1 if plan1 == plan2 else runner.execute(plan2, trace_id=trace_id)
-        except ExecutionError:
+        except ExecutionError as exc:
+            _log_failed_query(trace_id, exc)
             return (
                 self._second_agree_failed(
                     target,
@@ -978,7 +979,8 @@ class AskService:
                     model=self.model,
                     trace_id=trace_id,
                 )
-            except ExecutionError:
+            except ExecutionError as exc:
+                _log_failed_query(trace_id, exc)
                 return AskResult(
                     trace_id=trace_id,
                     schema_id=schema_id,
@@ -1024,7 +1026,8 @@ class AskService:
         try:
             exec1 = runner.execute(plan1, trace_id=trace_id)
             exec2 = runner.execute(plan2, trace_id=trace_id)
-        except ExecutionError:
+        except ExecutionError as exc:
+            _log_failed_query(trace_id, exc)
             audit.record(
                 AuditEntry(
                     trace_id=trace_id,
@@ -1217,8 +1220,7 @@ class AskService:
         refusal = state.get("refusal")
         error = state.get("execution_error")
         if error is not None:
-            # Kept for the operator in the server log, never in the answer.
-            log.warning("query failed for ask %s: %s", trace_id, error)
+            _log_failed_query(trace_id, error)
             refusal = QUERY_FAILED
         intent = state.get("intent")
         validation = {**_validation(state), **(extra or {})}
@@ -1287,6 +1289,12 @@ def _failure_reason(exc: Exception) -> str:
     if isinstance(exc, ReplayMissError):
         return "no recorded model answer (replay mode)"
     return f"ask failed: {type(exc).__name__}"
+
+
+def _log_failed_query(trace_id: str, error: object) -> None:
+    """The driver's message, for the operator in the server log; never in the answer or
+    the ask log."""
+    log.warning("query failed for ask %s: %s", trace_id, error)
 
 
 def _as_form(result: LLMResult[Any]) -> LLMResult[Intent]:
