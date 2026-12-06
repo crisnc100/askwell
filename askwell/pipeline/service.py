@@ -579,8 +579,8 @@ class AskService:
         first_cost: float,
     ) -> tuple[AskResult | None, dict[str, Any], float]:
         """One more interpret with the full form, its own retry, the same budget and kill
-        switch. Returns the result when it answers, the second pass's validation, and
-        the ask's whole spend. With `second_agree` it fills twice and answers only when
+        switch. Returns the result when it found a valid intent (answered, or the query
+        failed), the second pass's validation, and the ask's whole spend. With `second_agree` it fills twice and answers only when
         both fills return the same rows."""
         version = SECOND_PROMPT_VERSION if trial == 1 else f"{SECOND_PROMPT_VERSION}+trial{trial}"
 
@@ -641,6 +641,57 @@ class AskService:
         )
         return result, _validation(state), total
 
+    def _second_agree_failed(
+        self,
+        target: AskTarget,
+        question: str,
+        trace_id: str,
+        audit: _OneRow,
+        view: PromptView,
+        state1: AskState,
+        state2: AskState,
+        validation: dict[str, Any],
+        extra: dict[str, Any],
+        total: float,
+    ) -> AskResult:
+        """Both fills were valid but a query failed: the ask ends as a failed query does
+        after a one-fill second pass, with "the query failed" and an error audit row."""
+        failed = {**validation, "error": QUERY_FAILED, **extra}
+        intent = state1.get("intent")
+        assert intent is not None
+        audit.record(
+            AuditEntry(
+                trace_id=trace_id,
+                schema_id=target.schema_id,
+                question=question,
+                intent=_intent_json(state1),
+                validation=json.dumps(failed),
+                sql=None,
+                params_hash=None,
+                row_count=None,
+                cost_usd=total,
+                model=self.model,
+                outcome="error",
+            )
+        )
+        return AskResult(
+            trace_id=trace_id,
+            schema_id=target.schema_id,
+            question=question,
+            intent=intent.model_dump(mode="json", exclude_defaults=True),
+            validation=failed,
+            sql=None,
+            params=None,
+            columns=[],
+            rows=[],
+            truncated=False,
+            refusal=QUERY_FAILED,
+            cost_usd=total,
+            model=self.model,
+            provenance=state1.get("provenance") or state2.get("provenance"),
+            prompt_truncation=view.truncation,
+        )
+
     def _second_agree(
         self,
         target: AskTarget,
@@ -655,9 +706,9 @@ class AskService:
         first_cost: float,
     ) -> tuple[AskResult | None, dict[str, Any], float]:
         """Two second-pass fills in parallel. Askwell answers only when both validate and
-        their rows are exactly equal; anything else (a refusal, an invalid fill, a budget
-        stop, a failed query, different rows) leaves the first pass's reason standing.
-        Nothing here asks the user to choose."""
+        their rows are exactly equal; a failed query ends the ask as "the query failed";
+        anything else (a refusal, an invalid fill, a budget stop, different rows) leaves
+        the first pass's reason standing. Nothing here asks the user to choose."""
 
         def run_fill(fill: int) -> AskState:
             graph = build_fill_graph(
@@ -701,8 +752,22 @@ class AskService:
             exec1 = runner.execute(plan1, trace_id=trace_id)
             exec2 = exec1 if plan1 == plan2 else runner.execute(plan2, trace_id=trace_id)
         except ExecutionError:
-            validation["error"] = QUERY_FAILED
-            return None, validation, total
+            return (
+                self._second_agree_failed(
+                    target,
+                    question,
+                    trace_id,
+                    audit,
+                    view,
+                    state1,
+                    state2,
+                    validation,
+                    extra,
+                    total,
+                ),
+                validation,
+                total,
+            )
         ordered = bool(plan1.order_by) or bool(plan2.order_by)
         ordered = ordered or "date_series" in (plan1.intent_type, plan2.intent_type)
         if not rows_agree(
