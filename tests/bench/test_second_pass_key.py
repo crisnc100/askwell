@@ -19,8 +19,13 @@ ITEM = EvalItem("fs-x", "fieldservice", "in_schema", "q", "SELECT 1", False, "ea
 def test_the_second_pass_is_in_the_checkpoint_key_only_when_on() -> None:
     assert second_pass_for(DEFAULT) == ""
     on = DEFAULT | {"second_pass"}
-    assert second_pass_for(on) == f"{SECOND_PROMPT_VERSION}:computed3,keep_zero,metric_math"
-    assert second_pass_for(on - {"keep_zero"}) == f"{SECOND_PROMPT_VERSION}:computed3,metric_math"
+    assert (
+        second_pass_for(on)
+        == f"{SECOND_PROMPT_VERSION}:computed3,keep_zero,metric_math,second_agree"
+    )
+    assert second_pass_for(on - {"keep_zero", "second_agree"}) == (
+        f"{SECOND_PROMPT_VERSION}:computed3,metric_math"
+    )
 
     base = Task("fieldservice", "m", 1, "ledgerline", ITEM, "p", "r")
     assert "|second=" not in base.key
@@ -28,8 +33,9 @@ def test_the_second_pass_is_in_the_checkpoint_key_only_when_on() -> None:
         base.key,
         replace(base, second=second_pass_for(on)).key,
         replace(base, second=second_pass_for(on - {"computed3"})).key,
+        replace(base, second=second_pass_for(on - {"second_agree"})).key,
     }
-    assert len(keys) == 3
+    assert len(keys) == 4
 
 
 class _Service:

@@ -30,6 +30,7 @@ def test_every_feature_is_on_by_default() -> None:
         "keep_zero",
         "metric_math",
         "computed3",
+        "second_agree",
     } == FEATURES
 
 

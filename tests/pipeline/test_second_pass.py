@@ -1,6 +1,7 @@
 """The second pass (`second_pass` switch): routed only after a first-pass refusal, with
 the full form, its own retry and more output tokens, inside the same per-ask budget and
-kill switch. Off, an ask is exactly what it was."""
+kill switch. Off, an ask is exactly what it was. These tests run the second pass as one
+fill (`second_agree` off); tests/pipeline/test_second_agree.py covers two."""
 
 from __future__ import annotations
 
@@ -98,7 +99,7 @@ class PassGateway:
 
 
 def _settings(settings: Settings, on: str = "second_pass") -> Settings:
-    return settings.model_copy(update={"features_on": on})
+    return settings.model_copy(update={"features_on": on, "features_off": "second_agree"})
 
 
 def _service(
