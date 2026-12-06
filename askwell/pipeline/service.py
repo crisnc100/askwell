@@ -192,11 +192,19 @@ def rows_agree(
     width = len(a[0])
     if len(b[0]) != width:
         return False
-    norm_a = [tuple(normalize_cell(v) for v in row) for row in a]
-    norm_b = [tuple(normalize_cell(v) for v in row) for row in b]
+    norm_a = [tuple(_agree_cell(v) for v in row) for row in a]
+    norm_b = [tuple(_agree_cell(v) for v in row) for row in b]
     if ordered:
         return norm_a == norm_b
     return sorted(norm_a) == sorted(norm_b)
+
+
+def _agree_cell(value: Any) -> Any:
+    """A cell as two fills are compared: the scorer's normal form, except that an
+    integer stays exact. As a float, two integers past 2**53 would read as equal."""
+    if isinstance(value, int) and not isinstance(value, bool):
+        return ("num", value)
+    return normalize_cell(value)
 
 
 @dataclass
