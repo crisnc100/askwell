@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builder check for v0.4 PR 2: lint, types, the Python tests the pipeline change touches, and the web build and browser tests.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 export PGTZ=UTC
 uv run ruff check .
 uv run ruff format --check .

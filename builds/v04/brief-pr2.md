@@ -29,7 +29,7 @@ Worktree: /Users/cortega/Documents/Projects/ledgerline/ledgerline-accuracy-v04, 
 - Never loosen an existing test. If an existing test must change, put it in its own commit touching test files only, with a message naming each changed assertion and the behavior it still guards.
 
 ## Checks to run
-`./scripts/pr2-check.sh` (lint, format, pyright, the pipeline/bench/e2e/cli/gateway tests, web build and Playwright), plus `PGTZ=UTC uv run python -m scripts.check_replay_report`. New tests for every rule in Goal 1 (agree, disagree -> clarify, one refuses -> refuse, both refuse, agreement in both directions, the model never receives rows), the budget counting both fills, replay keys per fill, the try page's clarification and pick (Playwright, fake model), and the eval recording `clarified` with rows.
+`./builds/v04/pr2-check.sh` (lint, format, pyright, the pipeline/bench/e2e/cli/gateway tests, web build and Playwright), plus `PGTZ=UTC uv run python -m scripts.check_replay_report`. New tests for every rule in Goal 1 (agree, disagree -> clarify, one refuses -> refuse, both refuse, agreement in both directions, the model never receives rows), the budget counting both fills, replay keys per fill, the try page's clarification and pick (Playwright, fake model), and the eval recording `clarified` with rows.
 
 ## When to stop and come back
 - If turning the switch on by default breaks a committed report's replay, leave it off by default and say so.
