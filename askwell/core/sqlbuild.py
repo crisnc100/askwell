@@ -581,11 +581,7 @@ def _related_totals(related: PlanRelated, agg: str, name: str) -> FromClause:
         fields=fields,
         keys={rows.link_alias: [rows.column]},
     )
-    source = inner.tables[rows.alias]
-    for join in rows.joins:
-        parent = inner.tables[join.parent_alias]
-        child = inner.tables[join.alias]
-        source = source.join(child, parent.c[join.parent_column] == child.c[join.column])
+    source = _related_source(inner, rows)
     key = inner.tables[rows.link_alias].c[rows.column]
     if related.field is None:
         value: ColumnElement[Any] = func.count()
@@ -665,9 +661,22 @@ def _source(plan: QueryPlan, tables: _Tables, required: set[str]) -> FromClause:
     return source
 
 
+def _related_source(inner: _Tables, rows: PlanExists) -> FromClause:
+    """The related rows and their many-to-one joins, outer: a related row whose link is
+    empty is kept, so a condition such as "its technician's name is empty" can hold for
+    it. A condition on a joined field that needs a value still drops it, as an inner
+    join would."""
+    source = inner.tables[rows.alias]
+    for join in rows.joins:
+        parent = inner.tables[join.parent_alias]
+        child = inner.tables[join.alias]
+        source = source.outerjoin(child, parent.c[join.parent_column] == child.c[join.column])
+    return source
+
+
 def _exists(tables: _Tables, item: PlanExists) -> ColumnElement[bool]:
-    """EXISTS (or NOT EXISTS) a related row: its own tables, joined inner (each of its
-    conditions must hold), and tied to the outer base row by its key."""
+    """EXISTS (or NOT EXISTS) a related row: its own tables (`_related_source`), each of
+    its conditions, and tied to the outer base row by its key."""
     fields = [f for p in item.where for f in (p.field, p.other) if f is not None]
     inner = _Tables(
         base=(item.alias, item.table, item.db_schema),
@@ -675,11 +684,7 @@ def _exists(tables: _Tables, item: PlanExists) -> ColumnElement[bool]:
         fields=fields,
         keys={item.link_alias: [item.column]},
     )
-    source = inner.tables[item.alias]
-    for join in item.joins:
-        parent = inner.tables[join.parent_alias]
-        child = inner.tables[join.alias]
-        source = source.join(child, parent.c[join.parent_column] == child.c[join.column])
+    source = _related_source(inner, item)
     outer = tables.tables[tables.base[0]]
     link = inner.tables[item.link_alias].c[item.column] == outer.c[item.parent_column]
     conditions = [link, *(_predicate(inner, p) for p in item.where)]
