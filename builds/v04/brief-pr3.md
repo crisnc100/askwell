@@ -2,7 +2,7 @@
 
 Worktree: /Users/cortega/Documents/Projects/ledgerline/ledgerline-accuracy-v04, branch accuracy-v04 (main merged in at d4ae046; PRs 1 and 2 are on main). Read first: builds/v04/plan.md (this is PR 3; "Design" items 1, 3, 4), builds/v04/advisor-2.md (the slot analysis and reliability advice), builds/v04/gate-pr2.md (why two-fill agreement is off), docs/adr/ADR-001, ADR-007, ADR-008 and ADR-009 (how earlier grammar features were added, gated and switched), README's "Intents, validation and SQL". Commit on this branch at each meaningful step; never push, never open a PR, never run reviews or other models, never make live model calls (fake/replay model only; the orchestrator runs the live gate).
 
-## The brand rule (hard limit)
+## The brand rule (a firm limit)
 The AI understands the question and fills a typed form. It never writes SQL or code and never sees result rows. Code validates the form against the registry and builds parameterized read-only SQL. Every new capability below is a typed, optional slot in the form whose order of operations code decides (fixed order: pre-aggregate (per / keep-zero), group and metrics, arithmetic on named metrics, filter/having, order, limit). Not an ordered list of steps the model chooses.
 
 ## Goal (what must be true when done)
@@ -18,7 +18,7 @@ The AI understands the question and fills a typed form. It never writes SQL or c
 
 ## Read first (what the orchestrator already knows)
 - Form: askwell/core/intent.py (Computed, Metric with `where`, PerStage, HasFilter, Intent). Validator: askwell/core/validate.py (fan-out rule, ADR-003). SQL builder: askwell/core/sqlbuild.py. Prompt: askwell/pipeline/prompt.py (few-shot examples on a made-up schema, lines ~26-158). Pipeline: askwell/pipeline/graph.py, service.py (agree, off, lives there too). Switches: askwell/core/features.py, config `features_off` / ASKWELL_FEATURES_ON.
-- ADR-004: the API refused a larger structured-output schema; do not rely on structured output for the bigger form. Nested schemas are harder for Haiku: keep slots flat and optional, and give one short example per slot on the made-up schema.
+- ADR-004: the API refused a larger structured-output schema; do not rely on structured output for the bigger form. Nested schemas are more difficult for Haiku: keep slots flat and optional, and give one short example per slot on the made-up schema.
 - Earlier lesson (builds/two-step/report.md): adding `per` to the main prompt cost a question that was right before. That is why the first pass stays unchanged.
 - tests/test_no_tuning.py: no run of 6 words from any gold question may appear in a prompt, registry description or alias. Write examples on the made-up schema only. The v0.3 held-out questions (evals/gold/holdout-v03.jsonl) are now a seen set; you may read them and their misses (evals/reports/v03-holdout.md, v04-agree-off.md; evals/triage/fieldservice.yaml) to understand the shapes, but never copy their wording.
 - Replay: recordings are keyed on the request; the committed reports (evals/reports/replay-fieldservice.md via `uv run python -m scripts.check_replay_report`, and the report tests) must still reproduce with your switches at their defaults.
