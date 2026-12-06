@@ -15,6 +15,7 @@ from askwell.core.intent import Intent
 from askwell.llm.replay import canonical_json
 
 # The schema's hash when the full form was split off (v0.4 PR 3).
+# pragma: allowlist nextline secret
 V4_SCHEMA_SHA256 = "f44388a0e14f3ccbafef59780b1dad06dafd07ce5c3b867cba06cd43e9722135"
 
 
