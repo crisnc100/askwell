@@ -741,6 +741,32 @@ function showAnswer(where: HTMLElement, answer: Answer): void {
   if (answer.clarification && answer.clarification.options.length > 0) {
     const picked = h("div", { class: "picked-answer", attrs: { "aria-live": "polite" } });
     const buttons: HTMLButtonElement[] = [];
+    // Keep at most one pick save in flight so a slower earlier request cannot overwrite a
+    // newer choice in ask_log; rapid switches coalesce to the latest displayed pick.
+    const pickState: { saving: boolean; pending: number | null; displayed: number | null } = {
+      saving: false,
+      pending: null,
+      displayed: null,
+    };
+    const flushPicks = async (traceId: string): Promise<void> => {
+      if (pickState.saving) return;
+      pickState.saving = true;
+      try {
+        while (pickState.pending !== null) {
+          const choice = pickState.pending;
+          pickState.pending = null;
+          try {
+            await api.pick(traceId, choice);
+          } catch (err: unknown) {
+            if (pickState.pending === null && pickState.displayed === choice && picked.isConnected) {
+              showError(picked, err);
+            }
+          }
+        }
+      } finally {
+        pickState.saving = false;
+      }
+    };
     const list = h(
       "ul",
       { class: "clarification-choices" },
@@ -752,6 +778,7 @@ function showAnswer(where: HTMLElement, answer: Answer): void {
             attrs: { type: "button", "aria-pressed": "false", "data-choice": String(index) },
             on: {
               click: () => {
+                pickState.displayed = index;
                 for (const [i, other] of buttons.entries()) {
                   other.setAttribute("aria-pressed", i === index ? "true" : "false");
                 }
@@ -759,7 +786,8 @@ function showAnswer(where: HTMLElement, answer: Answer): void {
                 renderTable(picked, option);
                 renderTrace(picked, option);
                 if (answer.trace_id) {
-                  void api.pick(answer.trace_id, index).catch((err: unknown) => showError(picked, err));
+                  pickState.pending = index;
+                  void flushPicks(answer.trace_id);
                 }
               },
             },
