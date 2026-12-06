@@ -61,7 +61,7 @@ def schema_for(
     those features off draws a different registry, so its hash is recorded but not checked."""
     text = generate(db_id, features)
     digest = sha256(text)
-    if check and REGISTRY_FEATURES <= features:
+    if check and features >= REGISTRY_FEATURES:
         expected = committed_hashes().get(db_id)
         if expected is None:
             raise RegistryDriftError(f"{db_id}: no committed registry hash in {HASHES.name}")
