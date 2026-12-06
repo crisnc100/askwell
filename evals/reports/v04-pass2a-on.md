@@ -20,7 +20,7 @@ Result: **not met** with prompt interpret-v4.
 
 ## Ledgerline misses
 
-- `h3-048` (fieldservice, holdout-v03.jsonl, trial 1): wrong — rows differ. Tag: **untriaged**
+- `h3-048` (fieldservice, holdout-v03.jsonl, trial 1): wrong — rows differ. Tag: **misread**. v04-agree-off and the PR 3 gate runs (Claude Haiku 5.5, interpret-v4 first pass): wrong when the model grouped by technician id alone, so the rows were (id, count) where the gold returns the technician's name; right in the trials that grouped by name.
 - `h3-058` (fieldservice, holdout-v03.jsonl, trial 1): refused — could not read the model's answer as an intent: the answer was cut off at the max_tokens limit. Tag: **grammar_gap**. Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.
 - `h3-060` (fieldservice, holdout-v03.jsonl, trial 1): refused — A sum over usage rows returns no value for parts with no usage, not zero, and the intent has no way to coalesce that to zero or to guarantee every catalogue part appears when it has no usage rows.. Tag: **grammar_gap**. Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.
 - `h3-065` (fieldservice, holdout-v03.jsonl, trial 1): wrong — rows differ. Tag: **gold_issue**. Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.

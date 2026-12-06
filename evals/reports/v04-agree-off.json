@@ -546,12 +546,12 @@
       "issue_codes": [],
       "item_id": "h3-048",
       "model": "anthropic:claude-haiku-5-5",
-      "note": "",
+      "note": "v04-agree-off and the PR 3 gate runs (Claude Haiku 5.5, interpret-v4 first pass): wrong when the model grouped by technician id alone, so the rows were (id, count) where the gold returns the technician's name; right in the trials that grouped by name.",
       "outcome": "wrong",
       "refusal": null,
       "schema": "fieldservice",
       "system": "ledgerline",
-      "tag": "untriaged",
+      "tag": "misread",
       "trial": 2
     },
     {
