@@ -169,6 +169,10 @@ const TAGS: Record<string, string> = {
   untriaged: "not yet reviewed",
 };
 
+const MISS_OUTCOMES: Record<string, string> = {
+  clarified: "asked which meaning you wanted",
+};
+
 const main = document.getElementById("app") as HTMLElement;
 const statement = document.getElementById("statement") as HTMLElement;
 const lead = document.getElementById("lead") as HTMLElement;
@@ -702,6 +706,11 @@ function floorBox(floor: Floor): HTMLElement {
   );
 }
 
+function missOutcome(miss: Miss): string {
+  const label = MISS_OUTCOMES[miss.outcome] ?? miss.outcome;
+  return miss.system === "askwell_csv" ? `${label} (CSV upload)` : label;
+}
+
 function missList(misses: Miss[]): HTMLElement {
   const counts = new Map<string, number>();
   for (const miss of misses) counts.set(miss.tag, (counts.get(miss.tag) ?? 0) + 1);
@@ -728,7 +737,7 @@ function missList(misses: Miss[]): HTMLElement {
               "tr",
               {},
               h("td", {}, h("code", {}, m.item_id)),
-              h("td", {}, m.system === "askwell_csv" ? `${m.outcome} (CSV upload)` : m.outcome),
+              h("td", {}, missOutcome(m)),
               h("td", {}, m.tag),
               h("td", { class: "note" }, m.note),
             ),
@@ -759,16 +768,13 @@ function schemaSection(report: Report, schema: string): HTMLElement {
     ),
   );
   const misses = report.misses.filter((m) => m.schema === schema);
-  const visibleMisses = misses.filter((m) => m.outcome !== "clarified");
   return h(
     "section",
     { class: "schema", attrs: { "data-schema": schema } },
     h("h4", {}, schemaTitle(schema)),
     ...report.floors.filter((f) => f.schema === schema).map(floorBox),
     h("div", { class: "scroll" }, table),
-    visibleMisses.length
-      ? missList(visibleMisses)
-      : misses.length === 0 ? h("p", { class: "muted" }, "Askwell missed nothing here.") : null,
+    misses.length ? missList(misses) : h("p", { class: "muted" }, "Askwell missed nothing here."),
     report.triage_files.includes(schema)
       ? h("p", {}, h("a", { class: "triage", attrs: { href: `/api/triage/${encodeURIComponent(schema)}` } }, `Triage file for ${schema}`))
       : null,
