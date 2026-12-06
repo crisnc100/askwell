@@ -2,6 +2,9 @@
 
 Field references are `entity.field` registry slugs (or a bare `field` on the base
 entity). Relative dates are tokens; code resolves them against `ASKWELL_NOW`.
+
+This is the full form, which the second pass fills. The first pass (interpret-v4) fills
+the subset in `askwell.core.intent_v4`, whose schema must not change.
 """
 
 from __future__ import annotations
@@ -11,7 +14,10 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 IntentType = Literal["summary", "grouped_summary", "row_list", "date_series", "unanswerable"]
-Aggregate = Literal["count", "count_distinct", "sum", "avg", "min", "max", "ratio", "median"]
+Aggregate = Literal[
+    "count", "count_distinct", "sum", "avg", "min", "max", "ratio", "median", "calc"
+]
+CalcOp = Literal["add", "subtract", "multiply", "divide"]
 FilterOp = Literal[
     "eq", "neq", "gt", "gte", "lt", "lte", "between", "in", "is_null", "ilike_contains"
 ]
@@ -42,12 +48,23 @@ class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
-class Computed(_Strict):
-    """A value computed row by row from two numeric fields (feature `computed`)."""
+class ComputedPart(_Strict):
+    """One side of a computed value that is itself computed from two fields (feature
+    `computed3`). It holds field references only, so nesting stops here."""
 
     op: Literal["multiply", "subtract", "add"]
     left: str
     right: str
+    alias: str | None = None
+
+
+class Computed(_Strict):
+    """A value computed row by row from two numeric fields (feature `computed`), or
+    from three when one side is a `ComputedPart`."""
+
+    op: Literal["multiply", "subtract", "add"]
+    left: str | ComputedPart
+    right: str | ComputedPart
     alias: str | None = None
 
 
@@ -102,7 +119,14 @@ class HasFilter(_Strict):
 class Metric(_Strict):
     """`where` makes it conditional: counted or summed only over the rows that match.
     A `ratio` takes only `numerator` and `denominator` (labels of other metrics in the
-    same intent) and `as_percent`."""
+    same intent) and `as_percent`.
+
+    `related` (feature `keep_zero`) names an entity whose rows each lead to one base
+    row: the metric counts or sums those rows for each base row, 0 when it has none,
+    and its `field` and `where` are read from that entity.
+
+    A `calc` (feature `metric_math`) takes only `op`, `left` and `right` (labels of two
+    other plain metrics of the same intent) and `alias`."""
 
     agg: Aggregate
     field: FieldExpr | None = None  # None only for count (count of rows) and ratio
@@ -112,6 +136,10 @@ class Metric(_Strict):
     numerator: str | None = None
     denominator: str | None = None
     as_percent: bool = False
+    related: str | None = None
+    op: CalcOp | None = None
+    left: str | None = None
+    right: str | None = None
 
 
 class Having(_Strict):

@@ -52,6 +52,7 @@ from askwell.core.validate import (
     JoinStep,
     PlanExists,
     PlanMetric,
+    PlanRelated,
     PlanSeries,
     Predicate,
     PredicateGroup,
@@ -295,6 +296,7 @@ class _Tables:
             fields = _fields(plan)
             keys = {
                 plan.base_alias: [e.parent_column for e in plan.where if isinstance(e, PlanExists)]
+                + [m.related.rows.parent_column for m in plan.metrics if m.related is not None]
             }
         assert base is not None
         base_alias, base_table, base_schema = base
@@ -551,6 +553,67 @@ def _median(
     )
 
 
+def _calc(exprs: dict[str, ColumnElement[Any]], metric: PlanMetric) -> ColumnElement[Any]:
+    """Two metrics combined, in floating point like a ratio; dividing by 0 gives NULL."""
+    left = cast(exprs[metric.left or ""], Float)
+    right = cast(exprs[metric.right or ""], Float)
+    if metric.op == "add":
+        return left + right
+    if metric.op == "subtract":
+        return left - right
+    if metric.op == "multiply":
+        return left * right
+    if metric.op == "divide":
+        return left / func.nullif(right, literal_column("0"), type_=Float)
+    raise ValueError(f"unknown calc {metric.op!r}")
+
+
+def _related_totals(related: PlanRelated, agg: str, name: str) -> FromClause:
+    """One row per base key that has related rows: the key (`k`) and its count or sum
+    (`v`). Grouped by the key, so joining it to the base rows never multiplies them."""
+    rows = related.rows
+    fields = [f for p in rows.where for f in (p.field, p.other) if f is not None]
+    if related.field is not None:
+        fields.append(related.field)
+    inner = _Tables(
+        base=(rows.alias, rows.table, rows.db_schema),
+        joins=rows.joins,
+        fields=fields,
+        keys={rows.link_alias: [rows.column]},
+    )
+    source = inner.tables[rows.alias]
+    for join in rows.joins:
+        parent = inner.tables[join.parent_alias]
+        child = inner.tables[join.alias]
+        source = source.join(child, parent.c[join.parent_column] == child.c[join.column])
+    key = inner.tables[rows.link_alias].c[rows.column]
+    if related.field is None:
+        value: ColumnElement[Any] = func.count()
+    elif agg == "count":
+        value = func.count(inner.value(related.field))
+    else:
+        value = func.sum(inner.value(related.field))
+    stmt = select(key.label("k"), value.label("v")).select_from(source)
+    if rows.where:
+        stmt = stmt.where(and_(*(_predicate(inner, p) for p in rows.where)))
+    return stmt.group_by(key).subquery(name)
+
+
+def _related_total(totals: FromClause, metric: PlanMetric) -> ColumnElement[Any]:
+    """The base rows' totals summed over each group, a base row with none counting 0.
+    A count, or a sum of integers, is cast back to an integer: Postgres sums integers as
+    NUMERIC, which would come back as a Decimal where SQLite gives an int."""
+    assert metric.related is not None
+    zero = literal_column("0", BigInteger())
+    total = func.sum(func.coalesce(totals.c.v, zero))
+    if metric.agg == "count":
+        return cast(func.coalesce(total, zero), BigInteger)
+    rfield = metric.related.field
+    if rfield is not None and rfield.type == "integer" and not rfield.text_number:
+        return cast(total, BigInteger)
+    return total
+
+
 def _ratio(exprs: dict[str, ColumnElement[Any]], metric: PlanMetric) -> ColumnElement[Any]:
     """numerator * scale / NULLIF(denominator, 0), in floating point: Postgres would
     divide two counts as integers, and a zero denominator must give NULL, not an error.
@@ -801,6 +864,15 @@ def _per_cte_name(plan: QueryPlan) -> str:
 def _build_rows(plan: QueryPlan, *, peek: bool = False, per_stage: bool = False) -> Select[Any]:
     tables = _Tables(plan)
     source = _source(plan, tables, _required_aliases(plan))
+    base = tables.tables[plan.base_alias]
+    totals: dict[str, FromClause] = {}
+    for metric in plan.metrics:
+        if metric.related is None:
+            continue
+        joined = _related_totals(metric.related, metric.agg, f"related_{len(totals)}")
+        totals[metric.label] = joined
+        parent = base.c[metric.related.rows.parent_column]
+        source = source.outerjoin(joined, joined.c.k == parent)
     conditions = _shared_where(tables, plan)
 
     labelled: dict[str, ColumnElement[Any]] = {}
@@ -822,9 +894,13 @@ def _build_rows(plan: QueryPlan, *, peek: bool = False, per_stage: bool = False)
             group_exprs.append(expr)
             columns.append(expr.label(group.label))
             _label(labelled, group.label, expr)
+        # Plain metrics first, then calcs over them, then ratios, which may read a calc.
         exprs = {
-            m.label: _metric(tables, m) for m in plan.metrics if m.agg not in {"median", "ratio"}
+            m.label: _related_total(totals[m.label], m) if m.label in totals else _metric(tables, m)
+            for m in plan.metrics
+            if m.agg not in {"median", "ratio", "calc"}
         }
+        exprs.update({m.label: _calc(exprs, m) for m in plan.metrics if m.agg == "calc"})
         for metric in plan.metrics:
             if metric.agg == "median":
                 assert metric.field is not None

@@ -13,16 +13,17 @@ from pathlib import Path
 
 from askwell.bench.items import ROOT, SPIDER_DIR
 from askwell.core.executor import readonly_engine
-from askwell.core.features import ALL, FEATURES, Features
+from askwell.core.features import ALL, DEFAULT_OFF, FEATURES, Features
 from askwell.core.registry import dump_registry
 from askwell.core.registry_init import init_registry
 from askwell.pipeline.service import SchemaConfig
 
 HASHES = ROOT / "evals" / "spider_registries.json"
 REGISTRY_DIR = ROOT / "data" / "registries"
-# Committed hashes assume every feature except `agree` is on; deriving from FEATURES
+# Committed hashes assume every default-on feature is on (the default-off ones change
+# only the ask pipeline, never a registry); deriving from FEATURES
 # ensures a future registry feature cannot silently skip the hash check.
-HASH_CHECK_FEATURES: Features = FEATURES - {"agree"}
+HASH_CHECK_FEATURES: Features = FEATURES - DEFAULT_OFF
 
 
 class RegistryDriftError(RuntimeError):
@@ -60,8 +61,8 @@ def schema_for(
     """Generate the registry, check it against the committed hash, write it to the
     gitignored data/registries/, and return the schema config and the hash.
 
-    The committed hashes are for every feature except `agree` on; a run with any other
-    feature off may draw a different registry, so its hash is recorded but not checked."""
+    The committed hashes are for every default-on feature on; a run with any of them
+    off may draw a different registry, so its hash is recorded but not checked."""
     text = generate(db_id, features)
     digest = sha256(text)
     if check and features >= HASH_CHECK_FEATURES:

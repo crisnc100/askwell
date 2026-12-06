@@ -17,6 +17,10 @@ from __future__ import annotations
 # has: keep rows that have, or have no, related rows.
 # vs_aggregate: compare a field with its own average, minimum or maximum.
 # agree: fill the intent twice in parallel; answer when both agree, ask when rows differ.
+# second_pass: after a first-pass refusal, ask once more with the full form.
+# keep_zero: count or sum related rows per row, 0 when there are none (second pass).
+# metric_math: add, subtract, multiply or divide two metrics (second pass).
+# computed3: a computed value with one computed side, three fields (second pass).
 FEATURES: frozenset[str] = frozenset(
     {
         "link_roles",
@@ -29,10 +33,14 @@ FEATURES: frozenset[str] = frozenset(
         "median",
         "two_step",
         "agree",
+        "second_pass",
+        "keep_zero",
+        "metric_math",
+        "computed3",
     }
 )
 Features = frozenset[str]
-DEFAULT_OFF: Features = frozenset({"agree"})
+DEFAULT_OFF: Features = frozenset({"agree", "second_pass"})
 DEFAULT: Features = FEATURES - DEFAULT_OFF
 ALL: Features = FEATURES
 
