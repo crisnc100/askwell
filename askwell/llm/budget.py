@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -30,21 +31,41 @@ class BudgetGuard:
             raise ValueError("budget must be >= 0")
         self.limit_usd = limit_usd
         self.spent_usd = spent_usd
+        self._reserved_usd = 0.0
+        self._lock = threading.Lock()
         # Set while the gateway holds this whole budget against the daily cap
         # (Gateway.reserve_ask); each call then charges this guard, not the cap again.
         self.daily_held = False
 
     @property
     def remaining_usd(self) -> float:
-        return self.limit_usd - self.spent_usd
+        with self._lock:
+            return self.limit_usd - self.spent_usd - self._reserved_usd
 
     def precheck(self, worst_case_usd: float) -> None:
         """Refuse a call whose worst-case cost could cross the limit."""
-        if self.spent_usd + worst_case_usd > self.limit_usd:
-            raise BudgetExceededError(self.spent_usd, worst_case_usd, self.limit_usd)
+        with self._lock:
+            committed = self.spent_usd + self._reserved_usd
+            if committed + worst_case_usd > self.limit_usd:
+                raise BudgetExceededError(committed, worst_case_usd, self.limit_usd)
+
+    def reserve(self, worst_case_usd: float) -> None:
+        """Atomically hold `worst_case_usd` so parallel fills cannot both pass the cap."""
+        with self._lock:
+            committed = self.spent_usd + self._reserved_usd
+            if committed + worst_case_usd > self.limit_usd:
+                raise BudgetExceededError(committed, worst_case_usd, self.limit_usd)
+            self._reserved_usd += worst_case_usd
+
+    def settle(self, reserved_usd: float, actual_usd: float) -> None:
+        """Release a reservation and charge the call's real cost."""
+        with self._lock:
+            self._reserved_usd = max(0.0, self._reserved_usd - reserved_usd)
+            self.spent_usd += actual_usd
 
     def charge(self, cost_usd: float) -> None:
-        self.spent_usd += cost_usd
+        with self._lock:
+            self.spent_usd += cost_usd
 
 
 def is_rate_limit(exc: BaseException) -> bool:

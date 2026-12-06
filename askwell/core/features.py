@@ -16,6 +16,7 @@ from __future__ import annotations
 # durations: days between two dates, or from a date to now.
 # has: keep rows that have, or have no, related rows.
 # vs_aggregate: compare a field with its own average, minimum or maximum.
+# agree: fill the intent twice in parallel; answer when both agree, ask when rows differ.
 FEATURES: frozenset[str] = frozenset(
     {
         "link_roles",
@@ -27,9 +28,12 @@ FEATURES: frozenset[str] = frozenset(
         "vs_aggregate",
         "median",
         "two_step",
+        "agree",
     }
 )
 Features = frozenset[str]
+DEFAULT_OFF: Features = frozenset({"agree"})
+DEFAULT: Features = FEATURES - DEFAULT_OFF
 ALL: Features = FEATURES
 
 

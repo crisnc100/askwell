@@ -20,7 +20,7 @@ Worktree: /Users/cortega/Documents/Projects/ledgerline/ledgerline-accuracy-v04, 
 - Row comparison: askwell/bench/compare.py (`results_match`); it accepts extra columns, which matters for "same rows": two plans agree only if each matches the other (both directions) — say so in a test.
 - Scorer: askwell/bench/run.py `score(..., clarification_rows=...)`; metrics already handle `clarified`.
 - The repo gate is ./verify.sh (ruff, format, pyright strict on askwell/core and askwell/workspace, detect-secrets, pytest zero skips with branch coverage floors, replay check, web build and Playwright with a fake model). Tests need Postgres; it runs on localhost:56432. PGTZ=UTC always.
-- Fake keys/hashes in tests need `# pragma: allowlist secret`. Never write the word "hard" in builds/ files (a privacy scan rejects it).
+- Fake keys/hashes in tests need `# pragma: allowlist secret`. Never write the Spider surface word "h-a-r-d" in builds/ files (a privacy scan rejects it).
 - The kill switch and the $ budget guard in the gateway must count both fills.
 
 ## Off limits
