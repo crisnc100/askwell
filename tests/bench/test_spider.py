@@ -1,4 +1,4 @@
-"""Spider registry hash checks run whenever registry-generation features are all on."""
+"""Spider registry hash checks run whenever every feature except `agree` is on."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from askwell.bench import spider
-from askwell.core.features import ALL, DEFAULT, FEATURES, REGISTRY_FEATURES, Features
+from askwell.core.features import ALL, DEFAULT, FEATURES, Features
 
 
 def _patch_spider(
@@ -22,22 +22,18 @@ def _patch_spider(
     monkeypatch.setattr(spider, "committed_hashes", lambda: committed)
 
 
-def test_registry_features_are_in_default_and_all() -> None:
-    assert REGISTRY_FEATURES <= DEFAULT
-    assert REGISTRY_FEATURES <= FEATURES
+def test_hash_check_features_is_all_except_agree() -> None:
+    assert FEATURES - {"agree"} == spider.HASH_CHECK_FEATURES
+    assert spider.HASH_CHECK_FEATURES <= DEFAULT
+    assert spider.HASH_CHECK_FEATURES <= ALL
 
 
 @pytest.mark.parametrize(
     "features",
-    [
-        DEFAULT,
-        ALL,
-        DEFAULT - {"link_roles"},
-        DEFAULT - {"median", "two_step"},
-    ],
-    ids=["default_agree_off", "all_agree_on", "link_roles_off", "query_features_off"],
+    [DEFAULT, ALL],
+    ids=["default_agree_off", "all_agree_on"],
 )
-def test_schema_for_checks_committed_hash_when_registry_features_are_on(
+def test_schema_for_checks_committed_hash_when_non_agree_features_are_on(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, features: Features
 ) -> None:
     body = "schema_version: 1\ndraft: true\nentities: {}\n"
@@ -49,7 +45,7 @@ def test_schema_for_checks_committed_hash_when_registry_features_are_on(
     assert schema.id == "spider_car_1"
     assert schema.registry_path.read_text(encoding="utf-8") == body
 
-    # Drift is caught whenever all registry-generation features are on, regardless of `agree`.
+    # Drift is caught whenever every feature other than `agree` is on.
     _patch_spider(
         monkeypatch, tmp_path, generated=body + "# drift\n", committed={"car_1": expected}
     )
@@ -62,9 +58,10 @@ def test_schema_for_checks_committed_hash_when_registry_features_are_on(
         spider.schema_for("car_1", features=features)
 
 
-@pytest.mark.parametrize("off", sorted(REGISTRY_FEATURES))
-def test_schema_for_skips_hash_check_when_a_registry_feature_is_off(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, off: str
+@pytest.mark.parametrize("off", sorted(FEATURES - {"agree"}))
+@pytest.mark.parametrize("base", [DEFAULT, ALL], ids=["agree_off", "agree_on"])
+def test_schema_for_skips_hash_check_when_any_non_agree_feature_is_off(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, base: Features, off: str
 ) -> None:
     body = "schema_version: 1\ndraft: true\nentities: {}\n"
     _patch_spider(
@@ -74,7 +71,7 @@ def test_schema_for_skips_hash_check_when_a_registry_feature_is_off(
         committed={"car_1": "0" * 64},  # pragma: allowlist secret
     )
 
-    _, digest = spider.schema_for("car_1", features=ALL - {off})
+    _, digest = spider.schema_for("car_1", features=base - {off})
     assert digest == spider.sha256(body)
 
 
