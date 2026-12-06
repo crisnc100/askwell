@@ -55,6 +55,23 @@ class Row(_Strict):
     mean_cost_usd: float | None
     p50_latency_ms: float | None
     gold: str | None = None  # absent in reports from before --gold
+    asked_instead_of_answering_rate: Rate | None = None
+
+
+class AmbiguousRow(_Strict):
+    """Outcomes for ambiguous questions, pooled over trials."""
+
+    schema_: str = Field(alias="schema")
+    system: str
+    model: str
+    gold: str
+    trials: int = Field(ge=1)
+    items: int = Field(ge=0)
+    asked_well: Rate
+    answered_without_asking: Rate
+    wrong: Rate
+    refused: Rate
+    wrong_answer_rate_given_answered: Rate
 
 
 class FloorCheck(_Strict):
@@ -87,7 +104,7 @@ class Miss(_Strict):
     item_id: str
     trial: int = Field(ge=1)
     model: str
-    outcome: Literal["wrong", "refused", "error", "pending"]
+    outcome: Literal["wrong", "refused", "error", "pending", "clarified"]
     issue_codes: list[str]
     refusal: str | None
     error: str | None
@@ -133,6 +150,7 @@ class Report(_Strict):
     spent_usd: float = Field(ge=0)
     registry_hashes: dict[str, str]
     table: list[Row]
+    ambiguous: list[AmbiguousRow] = Field(default_factory=list[AmbiguousRow])
     floors: list[Floor]
     misses: list[Miss]
     baseline_wins: list[BaselineWin]

@@ -26,6 +26,7 @@ from askwell.bench.items import (
     fieldservice_items,
     spider_items,
 )
+from askwell.bench.metrics import Outcome
 from askwell.bench.spider import schema_for
 from askwell.bench.systems import AskwellSystem, OneShotSystem, System, raw_sql
 from askwell.config import Settings
@@ -65,9 +66,15 @@ class Task:
         of everything that decides the item's score (question, gold SQL, category,
         ordering), so a result is reused only when none of them changed (a gold correction
         under the same item id is scored again)."""
-        scored = json.dumps(
-            [self.item.question, self.item.gold_sql, self.item.category, self.item.ordered]
-        )
+        score_inputs = [
+            self.item.question,
+            self.item.gold_sql,
+            self.item.category,
+            self.item.ordered,
+        ]
+        if self.item.readings:
+            score_inputs.append([reading.model_dump() for reading in self.item.readings])
+        scored = json.dumps(score_inputs)
         item = hashlib.sha256(scored.encode()).hexdigest()
         key = (
             f"{self.schema_id}|{self.model}|t{self.trial}|{self.system}|{self.item.id}"
@@ -161,18 +168,30 @@ class _Gold:
         self.engine = engine
         self.row_cap = row_cap
         self.timeout_s = timeout_s
-        self._cache: dict[str, list[tuple[Any, ...]]] = {}
+        self._cache: dict[tuple[str, str], list[tuple[Any, ...]]] = {}
 
-    def rows(self, item: EvalItem) -> list[tuple[Any, ...]]:
-        assert item.gold_sql is not None
-        if item.id not in self._cache:
-            self._cache[item.id] = run(
+    def rows(self, item_id: str, sql: str) -> list[tuple[Any, ...]]:
+        key = (item_id, sql)
+        if key not in self._cache:
+            self._cache[key] = run(
                 self.engine,
-                raw_sql(item.gold_sql),
+                raw_sql(sql),
                 timeout_s=self.timeout_s,
                 row_cap=self.row_cap,
             ).rows
-        return self._cache[item.id]
+        return self._cache[key]
+
+    def matching_readings(
+        self, item: EvalItem, rows: list[tuple[Any, ...]], row_cap: int
+    ) -> list[int]:
+        queries = [(reading.gold_sql, reading.ordered) for reading in item.readings]
+        if item.gold_sql is not None:
+            queries = [(item.gold_sql, item.ordered)]
+        return [
+            index
+            for index, (sql, ordered) in enumerate(queries)
+            if results_match(rows, self.rows(item.id, sql), ordered=ordered, row_cap=row_cap)
+        ]
 
 
 def score(
@@ -182,15 +201,18 @@ def score(
     error: str | None,
     gold: _Gold,
     row_cap: int,
-) -> str:
+    *,
+    clarification_rows: list[list[tuple[Any, ...]]] | None = None,
+) -> Outcome:
+    if clarification_rows is not None:
+        return "clarified"
     if refused:
         return "refused"
     if error is not None:
         return "error"
-    if item.category != "in_schema":
-        return "wrong"  # rows for a question that should have been refused
-    ok = results_match(rows, gold.rows(item), ordered=item.ordered, row_cap=row_cap)
-    return "correct" if ok else "wrong"
+    if item.category in ("in_schema", "ambiguous") and gold.matching_readings(item, rows, row_cap):
+        return "correct"
+    return "wrong"
 
 
 def run_eval(
@@ -321,6 +343,7 @@ def run_eval(
             answer.error,
             golds[task.schema_id],
             settings.row_cap,
+            clarification_rows=answer.clarification_rows,
         )
         record = {
             "key": task.key,
@@ -340,6 +363,14 @@ def run_eval(
             "detail": answer.detail,
             "provenance": answer.provenance,
         }
+        if answer.clarification_rows is not None:
+            # One entry per offer preserves one-to-one matching without saving result values.
+            record["clarification_matches"] = [
+                golds[task.schema_id].matching_readings(task.item, rows, settings.row_cap)
+                for rows in answer.clarification_rows
+            ]
+            if task.item.category == "ambiguous":
+                record["reading_count"] = len(task.item.readings)
         progress(f"{task.key}: {outcome}")
         return ItemResult(record=record, cost_usd=answer.cost_usd)
 

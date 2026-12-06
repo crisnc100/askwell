@@ -109,6 +109,7 @@ ALLOWED_PHRASES: dict[str, tuple[str, ...]] = {
     "builds/v01/context-brief.json": ("a hard budget guard",),
     # The held-out writer brief names the gold difficulty levels, one of which is "hard".
     "builds/v03/holdout-writer-brief.md": ("27 `hard`", "`easy`, `medium` or `hard`"),
+    "builds/v04/holdout-writer-brief.md": ("27 `hard`", "`easy`, `medium` or `hard`"),
     # tests/: "hard" is Spider's hardness level and a budget word; Hypothesis's API name
     # contains "health check".
     "tests/test_gold.py": ('difficulty["hard"]',),
@@ -149,6 +150,13 @@ def test_a_bare_value_is_caught_even_where_a_phrase_is_allowed() -> None:
     assert scan("evals/reports/x.md", "- spider:1: surface hard", forbidden)
     assert scan("docs/rerecord.md", "the surface was hard", forbidden)
     assert scan("docs/rerecord.md", "`--budget` is a hard cap", forbidden) == []
+
+
+def test_v04_writer_difficulty_phrases_are_allowed_and_other_uses_are_caught() -> None:
+    forbidden = _forbidden()
+    path = "builds/v04/holdout-writer-brief.md"
+    assert scan(path, "27 `hard`; `easy`, `medium` or `hard`", forbidden) == []
+    assert scan(path, "the court surface is hard", forbidden) == [f"{path}: 'hard'"]
 
 
 def test_a_spider_value_in_a_builds_file_fails_the_scan() -> None:

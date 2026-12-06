@@ -103,6 +103,29 @@ def test_postgres_holds_the_same_seed_as_sqlite(pg_seeded: Engine) -> None:
         assert conn.execute(text("SELECT count(*) FROM work_orders")).scalar_one() == 5000
 
 
+def test_fresh_postgres_load_collects_planner_statistics(
+    pg_owner: Engine, dataset: Dataset
+) -> None:
+    schema_name = "askwell_test_seed_stats"
+    with pg_owner.begin() as conn:
+        conn.execute(text(f"CREATE SCHEMA {schema_name}"))
+    engine = create_engine(pg_owner.url, connect_args={"options": f"-c search_path={schema_name}"})
+    try:
+        load(engine, dataset, ro_role=None)
+        with engine.connect() as conn:
+            estimates = conn.execute(
+                text(
+                    "SELECT relname, reltuples FROM pg_catalog.pg_class"
+                    " WHERE relnamespace = current_schema()::regnamespace AND relkind = 'r'"
+                )
+            )
+            assert dict(estimates.all()) == dataset.counts()
+    finally:
+        engine.dispose()
+        with pg_owner.begin() as conn:
+            conn.execute(text(f"DROP SCHEMA {schema_name} CASCADE"))
+
+
 def test_readonly_role_cannot_write(pg_seeded: Engine) -> None:
     with pg_seeded.connect() as conn, pytest.raises(DBAPIError, match="read-only"):
         conn.execute(text("UPDATE parts SET unit_price = 0"))

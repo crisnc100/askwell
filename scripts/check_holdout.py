@@ -8,8 +8,9 @@ reads the seen questions, which the writer must not see. Exit 1 on any problem.
 Checks:
 - every line is a valid gold item, ids are unique, and the category counts are as
   ordered (`--counts`);
-- every in_schema gold runs twice as the read-only role and returns the same non-empty
-  result;
+- every answerable gold query runs twice as the read-only role and returns the same
+  non-empty result. Ambiguous readings produce distinct results;
+- unordered answers fit within the scorer's row cap;
 - the tie rule: an ordered gold's ORDER BY lists only output columns, no two returned rows
   tie on all of them, and with its LIMIT raised by one the next row does not tie with the
   last one returned. The ORDER BY holds only the ordering the question asks for, so a tie
@@ -27,23 +28,24 @@ import re
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from itertools import pairwise
+from itertools import combinations, pairwise
 from pathlib import Path
 from typing import Any
 
-from askwell.bench.compare import TOLERANCE
+from askwell.bench.compare import TOLERANCE, results_match
 from askwell.bench.systems import raw_sql
 from askwell.config import get_settings
-from askwell.core.executor import readonly_engine, run
+from askwell.core.executor import DEFAULT_ROW_CAP, readonly_engine, run
 from askwell.gold import GoldItem
 
 ROOT = Path(__file__).resolve().parent.parent
 SEEN = (
     ROOT / "evals" / "gold" / "fieldservice.jsonl",
     ROOT / "evals" / "gold" / "holdout-v02.jsonl",
+    ROOT / "evals" / "gold" / "holdout-v03.jsonl",
 )
 RUN = 6
-DEFAULT_COUNTS = {"in_schema": 96, "out_of_schema": 12, "should_refuse": 12}
+DEFAULT_COUNTS = {"in_schema": 96, "out_of_schema": 12, "should_refuse": 12, "ambiguous": 10}
 
 Runner = Callable[[str], tuple[list[str], list[tuple[Any, ...]]]]
 
@@ -212,40 +214,65 @@ def check_items(
 
     for item in items:
         if item.category == "in_schema" and item.gold_sql is not None:
-            problems.extend(_check_sql(item, item.gold_sql, runner))
+            _, found = _check_sql(item.id, item.gold_sql, item.ordered, runner)
+            problems.extend(found)
+        elif item.readings:
+            problems.extend(_check_readings(item, runner))
     return problems
 
 
-def _check_sql(item: GoldItem, sql: str, runner: Runner) -> list[Problem]:
+def _check_readings(item: GoldItem, runner: Runner) -> list[Problem]:
+    problems = []
+    results = []
+    for number, reading in enumerate(item.readings or (), start=1):
+        rows, found = _check_sql(item.id, reading.gold_sql, reading.ordered, runner)
+        problems.extend(Problem(item.id, p.check, f"reading {number}: {p.detail}") for p in found)
+        if not found:
+            results.append((number, reading.ordered, rows))
+    for (left, left_ordered, first), (right, right_ordered, second) in combinations(results, 2):
+        if len(first[0]) == len(second[0]) and results_match(
+            first, second, ordered=left_ordered and right_ordered, row_cap=DEFAULT_ROW_CAP
+        ):
+            problems.append(
+                Problem(item.id, "distinct_readings", f"readings {left} and {right} match")
+            )
+    return problems
+
+
+def _check_sql(
+    item_id: str, sql: str, ordered: bool, runner: Runner
+) -> tuple[list[tuple[Any, ...]], list[Problem]]:
     try:
         columns, first = runner(sql)
-        _, second = runner(sql)
+        second_columns, second = runner(sql)
     except Exception as exc:  # whatever stops a gold from running is the finding
-        return [Problem(item.id, "runs", f"does not run: {exc}")]
+        return [], [Problem(item_id, "runs", f"does not run: {exc}")]
     if not first:
-        return [Problem(item.id, "runs", "returns no rows")]
-    if first != second:
-        return [Problem(item.id, "runs", "two runs differ")]
-    if not item.ordered:
-        return []
+        return [], [Problem(item_id, "runs", "returns no rows")]
+    if not ordered and len(first) > DEFAULT_ROW_CAP:
+        return [], [Problem(item_id, "row_cap", f"unordered result exceeds {DEFAULT_ROW_CAP} rows")]
+    if first != second or columns != second_columns:
+        return [], [Problem(item_id, "runs", "two runs differ")]
+    if not ordered:
+        return first, []
 
     keys = key_columns(order_items(sql), columns)
     if isinstance(keys, str):
-        return [Problem(item.id, "ties", f"ORDER BY item {keys!r} is not an output column")]
+        return [], [Problem(item_id, "ties", f"ORDER BY item {keys!r} is not an output column")]
     if not keys:
-        return [Problem(item.id, "ties", "ordered but no outer ORDER BY")]
+        return [], [Problem(item_id, "ties", "ordered but no outer ORDER BY")]
     for above, below in pairwise(first):
         if _ties(above, below, keys):
-            return [Problem(item.id, "ties", f"returned rows tie on the ordering: {above!r}")]
+            return [], [Problem(item_id, "ties", f"returned rows tie on the ordering: {above!r}")]
     limit = outer_limit(sql)
     if limit is not None and len(first) == limit:
         try:
             _, extended = runner(with_limit(sql, limit + 1))
         except Exception as exc:
-            return [Problem(item.id, "ties", f"LIMIT {limit + 1} does not run: {exc}")]
+            return [], [Problem(item_id, "ties", f"LIMIT {limit + 1} does not run: {exc}")]
         if len(extended) > limit and _ties(extended[limit - 1], extended[limit], keys):
-            return [Problem(item.id, "ties", f"the row after LIMIT {limit} ties with the last")]
-    return []
+            return [], [Problem(item_id, "ties", f"the row after LIMIT {limit} ties with the last")]
+    return first, []
 
 
 def _load(path: Path) -> list[GoldItem]:
@@ -267,7 +294,7 @@ def database_runner(url: str) -> Runner:
     engine = readonly_engine(url)
 
     def runner(sql: str) -> tuple[list[str], list[tuple[Any, ...]]]:
-        result = run(engine, raw_sql(sql), untrusted=True)
+        result = run(engine, raw_sql(sql), row_cap=DEFAULT_ROW_CAP + 1, untrusted=True)
         return list(result.columns), [tuple(row) for row in result.rows]
 
     return runner
@@ -278,12 +305,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("file", type=Path)
     parser.add_argument(
         "--counts",
-        default="96,12,12",
-        help="in_schema,out_of_schema,should_refuse (default 96,12,12)",
+        default="96,12,12,10",
+        help="in_schema,out_of_schema,should_refuse,ambiguous (default 96,12,12,10)",
     )
     args = parser.parse_args(argv)
-    wanted = [int(n) for n in args.counts.split(",")]
-    counts = dict(zip(DEFAULT_COUNTS, wanted, strict=True))
+    try:
+        wanted = [int(n) for n in args.counts.split(",")]
+        if len(wanted) == 3:
+            wanted.append(0)
+        counts = dict(zip(DEFAULT_COUNTS, wanted, strict=True))
+    except ValueError:
+        parser.error("--counts needs three or four comma-separated integers")
     items = _load(args.file)
     runner = database_runner(get_settings().database_ro_url)
     problems = check_items(items, runner, _seen_questions(SEEN), counts)

@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from askwell.gold import GOLD_DIR, load_gold
+from askwell.gold import GOLD_DIR, GoldReading, load_gold
 
 ROOT = Path(__file__).resolve().parents[2]
 SPIDER_DIR = ROOT / "data" / "spider" / "spider_data"
@@ -24,12 +24,13 @@ SPIDER_ID_FILES = (SPIDER_IDS, GOLD_DIR / "spider_ids_v03.json")
 class EvalItem:
     id: str
     schema_id: str
-    category: str  # in_schema | out_of_schema | should_refuse
+    category: str
     question: str
     gold_sql: str | None
     ordered: bool
     difficulty: str
     gold: str = ""  # the gold file's name, carried into every record and report row
+    readings: tuple[GoldReading, ...] = ()
 
 
 DEFAULT_GOLD = "fieldservice.jsonl"
@@ -63,6 +64,7 @@ def fieldservice_items(path: Path | None = None) -> list[EvalItem]:
             ordered=item.ordered,
             difficulty=item.difficulty,
             gold=source.name,
+            readings=item.readings or (),
         )
         for item in load_gold(source)
     ]

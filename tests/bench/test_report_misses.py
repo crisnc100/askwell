@@ -88,6 +88,23 @@ def test_a_baselines_misses_are_not_listed(triage: Path) -> None:
     assert report["misses"] == []
 
 
+def test_report_distinguishes_correct_refusals_from_other_outcomes(triage: Path) -> None:
+    report = _report(
+        "r",
+        [
+            _record("ledgerline", "answerable", "refused"),
+            {**_record("ledgerline", "outside", "refused"), "category": "out_of_schema"},
+            {**_record("ledgerline", "private", "refused"), "category": "should_refuse"},
+            {**_record("ledgerline", "clarified", "clarified"), "category": "should_refuse"},
+            {**_record("ledgerline", "ambiguous", "refused"), "category": "ambiguous"},
+        ],
+        ["ledgerline"],
+    )
+    assert [miss["item_id"] for miss in report["misses"]] == ["answerable", "clarified"]
+    [ambiguous] = report["ambiguous"]
+    assert (ambiguous["refused"]["n"], ambiguous["refused"]["of"]) == (1, 1)
+
+
 def test_a_note_written_for_the_run_wins(triage: Path) -> None:
     report = _report("later", [_record("ledgerline", "spider:1", "wrong")], ["ledgerline"])
     [miss] = report["misses"]

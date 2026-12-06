@@ -23,7 +23,8 @@ headline numbers is fixed before the system exists.
 - **Metrics:** coverage, execution accuracy, accuracy given attempted, false-refusal rate,
   wrong-answer rate given answered, refusal recall, execution-error rate, mean cost, p50
   latency, all rates with Wilson 95% intervals. Results are compared as
-  `askwell/bench/compare.py` describes.
+  `askwell/bench/compare.py` describes. A clarifying question is its own outcome, scored
+  per category in `evals/gold/README.md` (Scoring); it is not a refusal or a wrong answer.
 - **Every Askwell miss is triaged** (`grammar_gap | misread | validator_false_reject |
   builder_bug | gold_issue`), and every question where a baseline beat Askwell is
   listed (by ID only for Spider).
