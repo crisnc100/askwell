@@ -9,16 +9,17 @@ import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 from sqlalchemy import text
 
 from askwell.bench import results
 from askwell.config import get_settings
+from askwell.core.hiding import HiddenNameError
 from askwell.llm.daily import DailyCapReachedError
 from askwell.llm.errors import LiveAnswersOffError, ReplayMissError
 from askwell.llm.simulate import PendingRequestError
@@ -27,10 +28,24 @@ from askwell.workspace import api as workspace_api
 from askwell.workspace.api import WorkspaceApp
 from askwell.workspace.store import WorkspaceStore
 
+# "table" or "table.field", as registry slugs.
+HiddenName = Annotated[
+    str, StringConstraints(max_length=129, pattern=r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)?$")
+]
+
 
 class AskRequest(BaseModel):
     schema_id: str
     question: str = Field(min_length=1, max_length=2000)
+    # Tables and fields the asker switched off for this ask (askwell/core/hiding.py).
+    hidden: list[HiddenName] = Field(default_factory=list[HiddenName], max_length=64)
+
+    @field_validator("hidden")
+    @classmethod
+    def _once_each(cls, value: list[str]) -> list[str]:
+        if len(set(value)) != len(value):
+            raise ValueError("a name is listed twice")
+        return value
 
 
 class PickRequest(BaseModel):
@@ -134,8 +149,15 @@ def create_app(
     @app.post("/ask")
     def ask(request: AskRequest, http: Request) -> dict[str, Any]:
         workspaces.check_ask_rate(http)
+        if request.hidden:
+            try:
+                svc().check_hidden(request.schema_id, request.hidden)
+            except UnknownSchemaError as exc:
+                raise HTTPException(404, f"unknown schema {request.schema_id!r}") from exc
+            except HiddenNameError as exc:
+                raise HTTPException(422, str(exc)) from exc
         try:
-            return svc().ask(request.schema_id, request.question).to_dict()
+            body = svc().ask(request.schema_id, request.question, hidden=request.hidden).to_dict()
         except UnknownSchemaError as exc:
             raise HTTPException(404, f"unknown schema {request.schema_id!r}") from exc
         except PendingRequestError as exc:
@@ -148,6 +170,9 @@ def create_app(
                 "no recorded model answer for this question; replay mode answers the "
                 "canned examples (GET /schemas/{id}/examples)",
             ) from exc
+        if request.hidden:
+            body["hidden"] = request.hidden
+        return body
 
     @app.post("/ask/pick")
     def pick(request: PickRequest) -> dict[str, Any]:

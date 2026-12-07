@@ -8,7 +8,7 @@ import os
 import uuid
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from decimal import Decimal
 from functools import partial
@@ -20,8 +20,8 @@ from sqlalchemy import Engine, create_engine
 
 from askwell.bench.compare import normalize_cell
 from askwell.config import Settings
-from askwell.core import intent_v4
-from askwell.core.audit import AuditEntry, AuditLog, params_hash
+from askwell.core import hiding, intent_v4
+from askwell.core.audit import AuditEntry, AuditLog, AuditSink, params_hash
 from askwell.core.executor import ExecutionError, Executor, readonly_engine
 from askwell.core.features import SECOND_PASS_SLOTS
 from askwell.core.intent import Intent
@@ -87,7 +87,7 @@ class AskTarget:
     allow_draft: bool
     now: datetime
     time_zone: str
-    audit: AuditLog | None
+    audit: AuditSink | None
 
 
 @dataclass(frozen=True)
@@ -373,18 +373,36 @@ class AskService:
         *,
         trial: int = 1,
         context: dict[str, Any] | None = None,
+        hidden: Sequence[str] = (),
     ) -> AskResult:
         """Answer one question. `trial` > 1 asks again as an independent sample: it is
-        part of the prompt version, so it gets its own recording.
+        part of the prompt version, so it gets its own recording. `hidden` names tables
+        and fields the asker switched off (askwell/core/hiding.py), already checked
+        with `check_hidden`; the ask runs against a registry without them, and its audit
+        row lists them.
 
         This is the one place that guarantees every ask exactly one audit row. The paths
         inside (answered, refused, query error, budget stop) write their own row; any
         failure that leaves before one was written (a missing registry or database, a
         gateway or recording error) gets an error row here, then is re-raised so the
         API status and CLI exit code stay the same."""
-        return self._audited(
-            schema_id, self.audit, lambda: self.target(schema_id), question, trial, context
-        )
+        if not hidden:
+            return self._audited(
+                schema_id, self.audit, lambda: self.target(schema_id), question, trial, context
+            )
+        names = list(hidden)
+        audit = _WithHidden(self.audit, names) if self.audit is not None else None
+
+        def build() -> AskTarget:
+            full = self.target(schema_id)
+            return replace(full, registry=hiding.reduce(full.registry, names), audit=audit)
+
+        return self._audited(schema_id, audit, build, question, trial, context)
+
+    def check_hidden(self, schema_id: str, hidden: Sequence[str]) -> None:
+        """Raises hiding.HiddenNameError unless every name may be switched off in this
+        schema."""
+        hiding.check(self.registry(schema_id), hidden)
 
     def target(self, schema_id: str) -> AskTarget:
         """The ask target for a schema in `config/schemas.yaml`."""
@@ -415,7 +433,7 @@ class AskService:
     def _audited(
         self,
         schema_id: str,
-        audit_log: AuditLog | None,
+        audit_log: AuditSink | None,
         build: Callable[[], AskTarget],
         question: str,
         trial: int,
@@ -1281,7 +1299,7 @@ class _OneRow:
     """The audit log as seen by one ask: it remembers whether that ask's row was written,
     so `ask` can add the error row exactly when no other path wrote one."""
 
-    def __init__(self, log: AuditLog | None) -> None:
+    def __init__(self, log: AuditSink | None) -> None:
         self.log = log
         self.written = False
 
@@ -1294,6 +1312,19 @@ class _OneRow:
             return
         self.log.record(entry)
         self.written = True
+
+
+class _WithHidden:
+    """The audit log for an ask with switched-off names: every row it writes lists them
+    under "hidden" in its validation, whichever path wrote the row."""
+
+    def __init__(self, log: AuditSink, hidden: list[str]) -> None:
+        self.log = log
+        self.hidden = hidden
+
+    def record(self, entry: AuditEntry) -> None:
+        validation = {**json.loads(entry.validation), "hidden": self.hidden}
+        self.log.record(replace(entry, validation=json.dumps(validation)))
 
 
 def _failure_reason(exc: Exception) -> str:
