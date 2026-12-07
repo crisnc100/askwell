@@ -467,8 +467,26 @@ def retry_messages(
 
 # The second pass (feature `second_pass`): asked only after the first pass refused. It
 # describes everything interpret-v4 does, plus the slots of the full form. Its examples
-# are interpret-v4's, then one per new slot and one refusal at each new slot's edge.
-SECOND_PROMPT_VERSION = "interpret-second-v1"
+# are interpret-v4's (with agents returned by name, which the second pass's made-up
+# schema gives them), then one per new slot and one refusal at each new slot's edge.
+SECOND_PROMPT_VERSION = "interpret-second-v2"
+
+# interpret-v4's examples that return an agent, as the second prompt shows them: by its
+# name rather than its id, so a grouped or listed item reads as the thing it is.
+_BY_NAME: dict[str, dict[str, Any]] = {
+    "Which agents have no escalated tickets?": {
+        "intent_type": "row_list",
+        "entity": "agents",
+        "select": ["name", "team"],
+        "filters": [
+            {
+                "has": "tickets",
+                "none": True,
+                "where": [{"field": "stage", "op": "eq", "value": "escalated"}],
+            }
+        ],
+    },
+}
 
 SECOND_EXAMPLES: list[tuple[tuple[str, ...], str, dict[str, Any]]] = [
     (
@@ -477,7 +495,7 @@ SECOND_EXAMPLES: list[tuple[tuple[str, ...], str, dict[str, Any]]] = [
         {
             "intent_type": "grouped_summary",
             "entity": "agents",
-            "group_by": [{"field": "id"}],
+            "group_by": [{"field": "name"}],
             "metrics": [
                 {
                     "agg": "count",
@@ -571,6 +589,53 @@ SECOND_EXAMPLES: list[tuple[tuple[str, ...], str, dict[str, Any]]] = [
             "value takes at most three fields",
         },
     ),
+    (
+        ("share",),
+        "What part of its team's minutes did each agent log?",
+        {
+            "intent_type": "grouped_summary",
+            "entity": "tickets",
+            "group_by": [{"field": "agents.team"}, {"field": "agents.name"}],
+            "metrics": [
+                {"agg": "sum", "field": "minutes", "alias": "minutes"},
+                {"agg": "share", "of": "minutes", "within": ["agents.team"], "alias": "team_part"},
+            ],
+        },
+    ),
+    (
+        ("share",),
+        "Each agent's mean ticket minutes as a fraction of the team's mean",
+        {
+            "intent_type": "unanswerable",
+            "unanswerable_reason": "a share divides a count or a sum by its group's total; an "
+            "average has no total to divide by",
+        },
+    ),
+    (
+        ("rank_within",),
+        "The two agents with the most closed tickets on each team",
+        {
+            "intent_type": "grouped_summary",
+            "entity": "tickets",
+            "filters": [{"field": "stage", "op": "eq", "value": "closed"}],
+            "group_by": [{"field": "agents.team"}, {"field": "agents.name"}],
+            "metrics": [{"agg": "count", "alias": "closed"}],
+            "rank_within": {
+                "within": ["agents.team"],
+                "order_by": [{"target": "closed", "direction": "desc"}],
+                "limit": 2,
+            },
+        },
+    ),
+    (
+        ("rank_within",),
+        "How many minutes behind its team's busiest agent is each agent?",
+        {
+            "intent_type": "unanswerable",
+            "unanswerable_reason": "it needs each row compared with the top row of its group, "
+            "which the intent cannot express",
+        },
+    ),
 ]
 
 _SECOND_TEXT: dict[str, tuple[str, str]] = {
@@ -599,6 +664,31 @@ earlier value. A calc can be sorted on and used in having.
 """,
         "arithmetic between two metrics (one total minus another)",
     ),
+    "share": (
+        """\
+- A share metric divides a count or sum of each group by its total over a larger group: \
+{"agg": "share", "of": <metric alias>, "within": [<group_by fields>], "as_percent": \
+true|false, "alias"}. "within" names the group_by fields of the larger group, never all \
+of them; [] takes the total over every group. It is a fraction (as_percent multiplies \
+by 100), and a total of 0 gives an empty value. Use it for each item's part, share or \
+fraction of its group's total. Only of a count or sum (not distinct). The total covers \
+every group the filters keep, before having. It can be sorted on and used in having, \
+not in a calc or a ratio.
+""",
+        "a share of a larger group's total",
+    ),
+    "rank_within": (
+        """\
+- To keep the first rows of each group: "rank_within": {"within": [<fields>], \
+"order_by": [{"target", "direction"}], "limit": <n>}. In a grouped_summary, "within" \
+names some of its group_by fields (not all), and order_by its metric aliases (not a \
+share) or its other group_by fields; in a row_list, both name fields. Use it for the top \
+or latest few items in each group. Rows that tie at a group's cut are cut in a fixed \
+order and the answer says so. Not with having. A top-level order_by and limit then \
+apply to the rows it keeps.
+""",
+        "top rows within each group",
+    ),
 }
 
 _TWO_FIELDS = "Exactly two fields; it does not nest."
@@ -608,6 +698,9 @@ _THREE_FIELDS = (
     '"right": <field>}}. At most one side is computed, and it does not nest further.'
 )
 _SECOND_OUT = {"computed3": "a value computed from more than two fields"}
+# With rank_within on, ranks within groups are no longer out of reach.
+_RANKS_OUT = "window functions (running totals, ranks within groups)"
+_RANKS_IN = "running totals"
 
 
 def second_system_prompt(features: Features = ALL) -> str:
@@ -633,9 +726,12 @@ def second_system_prompt(features: Features = ALL) -> str:
     off = [out for name, (_, out) in _FEATURE_TEXT.items() if name not in features]
     off += [out for name, (_, out) in _SECOND_TEXT.items() if name not in features]
     off += [out for name, out in _SECOND_OUT.items() if name not in features]
-    out_of_reach = ", ".join([*off, _ALWAYS_OUT])
+    always = _ALWAYS_OUT
+    if "rank_within" in features:
+        always = always.replace(_RANKS_OUT, _RANKS_IN)
+    out_of_reach = ", ".join([*off, always])
     examples = "".join(
-        f"Q: {q}\nA: {json.dumps(intent)}\n"
+        f"Q: {q}\nA: {json.dumps(_BY_NAME.get(q, intent))}\n"
         for required, q, intent in [*EXAMPLES, *SECOND_EXAMPLES]
         if features.issuperset(required)
     )
@@ -657,7 +753,7 @@ to change data (insert, update, delete, drop). Never guess a field or a value th
 not listed.
 
 Examples, on a made-up schema (tickets with opened_on, closed_on, stage and minutes; \
-agents with team, rate and cost_rate; tickets.agent_id links to agents.id):
+agents with name, team, rate and cost_rate; tickets.agent_id links to agents.id):
 """
         + examples
     )
