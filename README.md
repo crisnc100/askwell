@@ -557,14 +557,15 @@ registry hash check runs whenever every switch that changes registry generation
 the other switches never turn it off. In an eval record, `detail.second_pass` is `answered`,
 `refused` or `failed` when a second pass ran, and absent otherwise. When it did not
 answer, the record also holds `second_pass_reason` (`model_refused`, `fill_invalid`,
-`fills_disagreed`, `query_failed` or `budget_stopped`), `second_pass_fills` (each fill's
-outcome: `valid`, `refused`, `invalid`, `stopped` or `unknown`) and `second_pass_issue_codes`
-(the codes of its invalid fills). When fills end differently one reason wins, in the order
+`fills_disagreed`, `query_failed` or `budget_stopped`) and, unless its query failed,
+`second_pass_fills` (each fill's outcome: `valid`, `refused`, `invalid`, `stopped` or
+`unknown`) and `second_pass_issue_codes` (the codes of its invalid fills). When fills end differently one reason wins, in the order
 stopped, disagreed, refused, invalid. A report whose run used the second pass adds a
 "Second pass: why it did not answer" section, counting the asks sent to it, those it
-answered and its non-answers by reason, per schema, system, model and gold file; each
-miss line then shows the first pass's refusal and the second pass's reason. Records made
-before the reason existed read as `unknown`.
+answered and its non-answers by reason, per schema, system, model and gold file. A miss
+the second pass did not answer shows the first pass's refusal and the second pass's
+reason; a failed query shows its error. Records made before the reason existed read as
+`unknown`, except a failed second pass, which reads as `query_failed`.
 
 `--gold <file>` scores another gold file, such as the held-out set
 `evals/gold/holdout-v02.jsonl`, in place of fieldservice's default; it takes exactly one
