@@ -701,3 +701,26 @@ def test_a_row_list_ranking_without_a_key_is_the_same_in_any_stored_order(
     assert first.result.rows == second.result.rows == [("s1", "a"), ("s2", "d")]
     assert first.tied_at_cutoff
     assert second.tied_at_cutoff
+
+
+def test_a_ranking_over_two_fields_with_one_label_builds_and_runs(
+    engine: Engine, registry: Registry
+) -> None:
+    """f3: a row list may select one field twice under one label; ranked, it still runs
+    and returns both columns as the unranked list would."""
+    intent: dict[str, Any] = {
+        "intent_type": "row_list",
+        "entity": "jobs",
+        "select": ["id", "jobs.id"],
+        "filters": DONE,
+        "rank_within": {
+            "within": ["customers.region"],
+            "order_by": [{"target": "amount", "direction": "desc"}],
+            "limit": 1,
+        },
+        "order_by": [{"target": "id", "direction": "asc"}],
+        "limit": 5,
+    }
+    execution = _run(engine, registry, **intent)
+    assert execution.result.columns == ["id", "id"]
+    assert execution.result.rows == [(102, 102), (104, 104), (106, 106)]

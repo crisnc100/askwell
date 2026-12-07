@@ -42,6 +42,7 @@ from sqlalchemy.engine import Dialect
 from sqlalchemy.exc import CompileError
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.sql.compiler import SQLCompiler
+from sqlalchemy.sql.elements import Label
 from sqlalchemy.sql.functions import FunctionElement
 from sqlalchemy.sql.type_api import TypeEngine
 from sqlalchemy.types import NullType, TypeDecorator
@@ -1053,7 +1054,6 @@ def _build_windowed(plan: QueryPlan, *, peek: bool, flag_ties: bool) -> Select[A
     not return are carried under names that start with "_", which no label does."""
     core = _core(plan)
     tables, labelled = core.tables, core.labelled
-    visible = len(core.stmt.selected_columns)
     extra: list[ColumnElement[Any]] = []
     grouped = plan.intent_type != "row_list"
     # A row list's defined order inside ties is its key; an entity with no key orders by
@@ -1106,9 +1106,23 @@ def _build_windowed(plan: QueryPlan, *, peek: bool, flag_ties: bool) -> Select[A
                 case((tied, one), else_=literal_column("0", BigInteger())).label(TIE_LABEL)
             )
 
-    sub = core.stmt.add_columns(*extra).subquery("windowed")
-    shown = list(sub.c)[:visible]
-    columns: list[ColumnElement[Any]] = list(shown)
+    # Inside the subquery every returned column takes a unique name (`_c<n>`): a row list
+    # may select two fields with one label, which a subquery cannot hold. The outer query
+    # gives each its label back.
+    labels = [c.name for c in core.stmt.selected_columns]
+    inner = [
+        c.element.label(f"_c{i}") if isinstance(c, Label) else c.label(f"_c{i}")
+        for i, c in enumerate(core.stmt.selected_columns)
+    ]
+    sub = core.stmt.with_only_columns(*inner, *extra).subquery("windowed")
+    renamed = {label: f"_c{i}" for i, label in reversed(list(enumerate(labels)))}
+
+    def named(label: str) -> ColumnElement[Any]:
+        return sub.c[renamed.get(label, label)]
+
+    columns: list[ColumnElement[Any]] = [
+        sub.c[f"_c{i}"].label(label) for i, label in enumerate(labels)
+    ]
     if peek and plan.limit is not None and not grouped:
         columns += [
             sub.c[f"{ORDER_PREFIX}{i}"]
@@ -1122,19 +1136,19 @@ def _build_windowed(plan: QueryPlan, *, peek: bool, flag_ties: bool) -> Select[A
         assert limit_param is not None
         stmt = stmt.where(sub.c[RANK_LABEL] <= limit_param)
     if plan.having:
-        stmt = stmt.where(and_(*[_compare(sub.c[h.metric], h.op, h.values) for h in plan.having]))
+        stmt = stmt.where(and_(*[_compare(named(h.metric), h.op, h.values) for h in plan.having]))
 
     def group_order(groups: list[PlanGroup]) -> list[ColumnElement[Any]]:
         out: list[ColumnElement[Any]] = []
         for group in groups:
             if group.label in key_names:
-                out.append(sub.c[key_names[group.label]].asc().nulls_last())
-            out.append(sub.c[group.label].asc().nulls_last())
+                out.append(named(key_names[group.label]).asc().nulls_last())
+            out.append(named(group.label).asc().nulls_last())
         return out
 
     order: list[ColumnElement[Any]] = []
     for index, item in enumerate(plan.order_by):
-        expr = sub.c[item.label or ""] if grouped else sub.c[f"{ORDER_PREFIX}{index}"]
+        expr = named(item.label or "") if grouped else sub.c[f"{ORDER_PREFIX}{index}"]
         order.append((expr.desc() if item.direction == "desc" else expr.asc()).nulls_last())
     # Then each ranking group together, its rows in rank order; then the same defined
     # order inside ties as an unranked query.
