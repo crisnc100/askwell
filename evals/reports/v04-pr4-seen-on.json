@@ -1,0 +1,251 @@
+{
+  "abort_reason": null,
+  "baseline_wins": [],
+  "deferred": {},
+  "floors": [
+    {
+      "cause": null,
+      "checks": [
+        {
+          "met": true,
+          "metric": "execution_accuracy",
+          "rate": {
+            "ci95": [
+              0.8922245499429776,
+              0.9734690446691078
+            ],
+            "n": 122,
+            "of": 129,
+            "rate": 0.9457364341085271
+          },
+          "rule": ">= 80%"
+        },
+        {
+          "met": true,
+          "metric": "wrong_answer_rate_given_answered",
+          "rate": {
+            "ci95": [
+              0.012413278972689408,
+              0.07878608776460755
+            ],
+            "n": 4,
+            "of": 126,
+            "rate": 0.031746031746031744
+          },
+          "rule": "<= 5%"
+        }
+      ],
+      "gold": null,
+      "met": true,
+      "model": "anthropic:claude-haiku-5-5",
+      "next": null,
+      "schema": "fieldservice",
+      "status_note": "with prompt interpret-v4"
+    }
+  ],
+  "gold_files": [
+    "fieldservice.jsonl"
+  ],
+  "misses": [
+    {
+      "error": null,
+      "gold": "fieldservice.jsonl",
+      "issue_codes": [],
+      "item_id": "fs-037",
+      "model": "anthropic:claude-haiku-5-5",
+      "note": "Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.",
+      "outcome": "refused",
+      "refusal": "it needs a distinct count of months per technician (at least one completion in each of the three months of last quarter), which the intent cannot express: a per-technician count of distinct periods is not supported",
+      "schema": "fieldservice",
+      "system": "ledgerline",
+      "tag": "grammar_gap",
+      "trial": 1
+    },
+    {
+      "error": null,
+      "gold": "fieldservice.jsonl",
+      "issue_codes": [],
+      "item_id": "fs-043",
+      "model": "anthropic:claude-haiku-5-5",
+      "note": "Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.",
+      "outcome": "wrong",
+      "refusal": null,
+      "schema": "fieldservice",
+      "system": "ledgerline",
+      "tag": "misread",
+      "trial": 1
+    },
+    {
+      "error": null,
+      "gold": "fieldservice.jsonl",
+      "issue_codes": [],
+      "item_id": "fs-034",
+      "model": "anthropic:claude-haiku-5-5",
+      "note": "Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.",
+      "outcome": "wrong",
+      "refusal": null,
+      "schema": "fieldservice",
+      "system": "ledgerline",
+      "tag": "misread",
+      "trial": 2
+    },
+    {
+      "error": null,
+      "gold": "fieldservice.jsonl",
+      "issue_codes": [],
+      "item_id": "fs-037",
+      "model": "anthropic:claude-haiku-5-5",
+      "note": "Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.",
+      "outcome": "refused",
+      "refusal": "it needs, for each technician, a count of distinct months with a completed work order and a check that every month of last quarter is covered. The intent cannot express a distinct count of periods.",
+      "schema": "fieldservice",
+      "system": "ledgerline",
+      "tag": "grammar_gap",
+      "trial": 2
+    },
+    {
+      "error": null,
+      "gold": "fieldservice.jsonl",
+      "issue_codes": [],
+      "item_id": "fs-022",
+      "model": "anthropic:claude-haiku-5-5",
+      "note": "Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.",
+      "outcome": "wrong",
+      "refusal": null,
+      "schema": "fieldservice",
+      "system": "ledgerline",
+      "tag": "misread",
+      "trial": 3
+    },
+    {
+      "error": null,
+      "gold": "fieldservice.jsonl",
+      "issue_codes": [],
+      "item_id": "fs-037",
+      "model": "anthropic:claude-haiku-5-5",
+      "note": "Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.",
+      "outcome": "refused",
+      "refusal": "it needs a count of distinct months per technician to test that every month of last quarter is covered, and the intent cannot express a distinct count of periods",
+      "schema": "fieldservice",
+      "system": "ledgerline",
+      "tag": "grammar_gap",
+      "trial": 3
+    },
+    {
+      "error": null,
+      "gold": "fieldservice.jsonl",
+      "issue_codes": [],
+      "item_id": "fs-043",
+      "model": "anthropic:claude-haiku-5-5",
+      "note": "Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.",
+      "outcome": "wrong",
+      "refusal": null,
+      "schema": "fieldservice",
+      "system": "ledgerline",
+      "tag": "misread",
+      "trial": 3
+    }
+  ],
+  "notes": [
+    "sql_agent baseline not run: needs a live model (multi-step tool calls can't be honestly simulated in one pass)."
+  ],
+  "question_level": [
+    {
+      "gold": "fieldservice.jsonl",
+      "model": "anthropic:claude-haiku-5-5",
+      "right": {
+        "ci95": [
+          0.8454450199593603,
+          0.9871507399056197
+        ],
+        "n": 41,
+        "of": 43,
+        "rate": 0.9534883720930233
+      },
+      "schema": "fieldservice",
+      "system": "ledgerline"
+    }
+  ],
+  "registry_hashes": {},
+  "run_id": "v04-pr4-seen-on",
+  "simulation": null,
+  "spent_usd": 0.2523450000000004,
+  "status": "complete",
+  "table": [
+    {
+      "accuracy_given_attempted": {
+        "ci95": [
+          0.9212139122353924,
+          0.9875867210273106
+        ],
+        "n": 122,
+        "of": 126,
+        "rate": 0.9682539682539683
+      },
+      "coverage": {
+        "ci95": [
+          0.9338558951481141,
+          0.9920598625674205
+        ],
+        "n": 126,
+        "of": 129,
+        "rate": 0.9767441860465116
+      },
+      "execution_accuracy": {
+        "ci95": [
+          0.8922245499429776,
+          0.9734690446691078
+        ],
+        "n": 122,
+        "of": 129,
+        "rate": 0.9457364341085271
+      },
+      "execution_error_rate": {
+        "ci95": [
+          0.0,
+          0.01875332680605788
+        ],
+        "n": 0,
+        "of": 201,
+        "rate": 0.0
+      },
+      "false_refusal_rate": {
+        "ci95": [
+          0.007940137432579455,
+          0.06614410485188585
+        ],
+        "n": 3,
+        "of": 129,
+        "rate": 0.023255813953488372
+      },
+      "gold": "fieldservice.jsonl",
+      "items": 201,
+      "mean_cost_usd": 0.0012554477611940301,
+      "model": "anthropic:claude-haiku-5-5",
+      "p50_latency_ms": 1818.1470828130841,
+      "pending": 0,
+      "refusal_recall": {
+        "ci95": [
+          0.9493488274035422,
+          1.0
+        ],
+        "n": 72,
+        "of": 72,
+        "rate": 1.0
+      },
+      "schema": "fieldservice",
+      "system": "ledgerline",
+      "trials": 3,
+      "wrong_answer_rate_given_answered": {
+        "ci95": [
+          0.012413278972689408,
+          0.07878608776460755
+        ],
+        "n": 4,
+        "of": 126,
+        "rate": 0.031746031746031744
+      }
+    }
+  ],
+  "trials": 3
+}
