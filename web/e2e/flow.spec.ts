@@ -196,6 +196,7 @@ test("every value in the replay is read from the answer", async ({ page }) => {
   await expect(steps.nth(4).locator(".answer-rows td")).toHaveText(["161"]);
   await expect(steps.nth(4).locator(".flow-none")).toContainText("Rows sent to the AI: 0");
   await expect(steps.nth(5)).toContainText("Checked 161");
+  await expect(steps.nth(5)).toContainText("The form and the SQL above show how it was made.");
   // Only the question spans both lanes; the answer is code's, in code's lane.
   await expect(steps.nth(0)).toHaveAttribute("data-lane", "you");
   await expect(steps.nth(5)).toHaveAttribute("data-lane", "code");

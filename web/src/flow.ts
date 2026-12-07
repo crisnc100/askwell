@@ -251,7 +251,7 @@ export function flowSteps(answer: Answer): Step[] {
       part: PART.answer,
       body: [
         h("p", { class: "flow-result" }, h("span", { class: "flow-mark" }, "Checked"), " ", single ?? plural(count, "row", "rows")),
-        note("With the form and the SQL beside it, so you can check how it was made."),
+        note("The form and the SQL above show how it was made."),
         ...tieNotes(answer).map((line) => note(line)),
       ],
     });
