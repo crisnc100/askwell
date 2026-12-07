@@ -342,7 +342,7 @@ It runs only after the first pass ends without a valid intent (a refusal, or no 
 intent after its retry). It does not run after a budget stop, and a query that failed
 had a valid intent. The first pass is unchanged: it fills the `interpret-v4` form, and a
 frozen copy of that form (`askwell/core/intent_v4.py`) keeps its replay keys the same.
-The second pass asks again with `interpret-second-v1`, which describes the full form
+The second pass asks again with `interpret-second-v2`, which describes the full form
 (`askwell/core/intent.py`), with its own retry, the same budget and kill switch, and
 `ASKWELL_SECOND_PASS_MAX_TOKENS` (2048) as the limit, because the full form runs longer.
 An answer is converted to the full form before validation, so the validator and SQL
@@ -356,7 +356,7 @@ that does not answer still counts its spend. The second pass never asks the pers
 choose. When any query fails, the answer says only "the query failed": a database error
 can quote a stored value or name the database's host. The server log keeps the message.
 
-The full form adds three slots, each with its own switch, and fixed validation rules:
+The full form adds five slots, each with its own switch, and fixed validation rules:
 - **Related totals** (`keep_zero`): a `count` or `sum` metric with `related: entity` (or
   `entity@link`) counts or sums the related rows of each base row, 0 when there are
   none. Its `field` and `where` are read from that entity. It is allowed only in a
@@ -369,6 +369,32 @@ The full form adds three slots, each with its own switch, and fixed validation r
   `median_misuse`). Arithmetic is in floating point and a zero divisor gives NULL.
 - **Three-field computed values** (`computed3`): one side of a `computed` may itself be
   a computed value of two fields; both sides computed is refused (`computed_type`).
+- **Share of a group's total** (`share`): `{agg: share, of, within, as_percent, alias}`
+  divides a count or sum metric of a `grouped_summary` by its total over the groups
+  that have the same `within` fields (all groups when `within` is empty). It is a
+  fraction, times 100 with `as_percent`; a total of 0 gives NULL. `of` must be a count
+  or sum that is not distinct, and `within` must leave out at least one group field,
+  or every share would be 1 (`share_misuse`). The total covers every group the filters
+  keep, before `having`. A share can be sorted on and used in `having`, but not in a
+  `calc` or a `ratio`.
+- **Top rows within groups** (`rank_within`): `{within, order_by, limit}` keeps the
+  first `limit` rows of each group, in `order_by` order. In a `grouped_summary`,
+  `within` names some of the group fields (not all) and `order_by` names metrics or
+  the other group fields, never a share; in a `row_list`, both name fields. It cannot
+  be combined with `having` and does not apply to a `date_series` (`rank_misuse`). The
+  top-level `order_by` and `limit` then apply to the rows it keeps.
+
+Both new slots are built as window functions over the grouped or listed rows, so the
+`having`, the cut, the sort and the limit all run after them. A group that includes an
+entity's name brings that entity's key into the window, so two things with one name stay
+apart.
+
+A top-N can cut through rows that tie on every ordering value, and the answer says so.
+`tied_at_cutoff` means the list's own `limit` cut a tie; `tied_within_group` means a
+`rank_within` group's cut did. Which tied rows are kept is fixed, not arbitrary: ties
+are broken by the group columns, by the key, or by every selected value when the table
+has no key, so Postgres and SQLite return the same rows. The pages show one note under
+the table for each flag that is set.
 
 A link named with `@` must be one the registry shows the model: a link with a hidden
 column is refused as if it did not exist. Related totals and `has` filters left-join
@@ -376,14 +402,15 @@ their many-to-one links, so a condition such as "its technician's name is empty"
 hold for a row with an empty link; a condition that needs a value still drops it.
 
 On the 96 held-out fieldservice questions, three live trials, with `second_agree` it was
-right on 66 against 63 with the second pass off, and wrong among answered on 7/202
-(3.5%) against 5/191 (2.6%); it lost no question and refusal recall stayed 72/72
-([off](evals/reports/v04-agree-off.md), [on](evals/reports/v04-pass2a-on.md)). The second
-pass itself answered in 12 trials, 11 right. A single fill, without agreement, was
+right on 70 against 63 with the second pass off, and wrong among answered on 9/215
+(4.2%) against 5/191 (2.6%); refusal recall stayed 72/72
+([off](evals/reports/v04-agree-off.md), [on](evals/reports/v04-pr4-on.md)). The second
+pass itself answered in 23 trials, 22 right; its one wrong answer, h3-058, needs
+aging buckets, which the form cannot express. A single fill, without agreement, was
 wrong on 14/213 (6.6%), over the 5% limit, because it read some questions differently
 each trial ([report](evals/reports/v04-pass2-on.md)). On the 43 seen questions it
-answered nothing and the score stayed 40/43
-([report](evals/reports/v04-pass2a-seen-on.md)). The Spider and CSV-upload per-database
+scored 41/43, wrong among answered on 4/126
+([report](evals/reports/v04-pr4-seen-on.md)). The Spider and CSV-upload per-database
 rule of ADR-008 has not been measured for it yet.
 
 The validator (`askwell/core/validate.py`) checks an intent against the registry. It
@@ -393,7 +420,8 @@ never raises for a bad intent; it returns typed errors such as `unknown_field`,
 [ADR-003](docs/adr/ADR-003-fan-out-rule.md)), `ambiguous_value`, `placeholder_reason`
 (a reason such as "none" in `unanswerable_reason`) and `feature_off` (an addition that is
 switched off). `ErrorCode` in that file lists them
-all. The second pass's slots add `calc_shape`, `calc_ref` and `related_misuse`.
+all. The second pass's slots add `calc_shape`, `calc_ref`, `related_misuse`, `share_misuse`
+and `rank_misuse`.
 
 The SQL builder (`askwell/core/sqlbuild.py`) writes SQLAlchemy Core. Table and column
 names come only from the registry, and every value is a bound parameter. Joins follow
