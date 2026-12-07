@@ -33,6 +33,8 @@ def test_every_feature_is_on_by_default() -> None:
         "second_agree",
         "share",
         "rank_within",
+        "grouped_stats",
+        "per_group",
     } == FEATURES
 
 

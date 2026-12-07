@@ -490,7 +490,7 @@ def test_the_second_prompt_keeps_every_first_prompt_rule_and_example(
     # With rank_within on, ranks within groups leave the out-of-reach list.
     second_out = out_of_reach.replace(
         "window functions (running totals, ranks within groups)", "running totals"
-    )
+    ).replace(", percentiles other than the median", "")
     assert second_out != out_of_reach
     assert rules.replace(out_of_reach, "") in second.replace(second_out, "")
     assert second_out in second
@@ -503,7 +503,7 @@ def test_the_second_prompt_keeps_every_first_prompt_rule_and_example(
     for slot in ('"related":', '"agg": "calc"', '"right": {"op": "subtract"'):
         assert slot in second
         assert slot not in first
-    assert second.count('"intent_type": "unanswerable"') == 6
+    assert second.count('"intent_type": "unanswerable"') == 10
 
 
 @pytest.mark.parametrize(

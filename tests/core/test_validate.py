@@ -9,6 +9,7 @@ from typing import Any, get_args
 
 import pytest
 
+from askwell.core.features import ALL
 from askwell.core.intent import Intent
 from askwell.core.registry import Registry
 from askwell.core.validate import (
@@ -50,13 +51,25 @@ def test_every_rule_has_a_named_test() -> None:
 
 
 def test_rule_median_misuse(registry: Registry) -> None:
+    intent = Intent.model_validate(
+        {
+            "intent_type": "grouped_summary",
+            "entity": "invoices",
+            "group_by": [{"field": "status"}],
+            "metrics": [{"agg": "median", "field": "amount"}],
+        }
+    )
+    result = validate(intent, registry, now=NOW, features=ALL - {"grouped_stats"})
+    assert result.codes == ["median_misuse"]
+
+
+def test_rule_percentile_misuse(registry: Registry) -> None:
     assert codes(
         registry,
-        intent_type="grouped_summary",
+        intent_type="summary",
         entity="invoices",
-        group_by=[{"field": "status"}],
-        metrics=[{"agg": "median", "field": "amount"}],
-    ) == ["median_misuse"]
+        metrics=[{"agg": "percentile", "field": "amount"}],
+    ) == ["percentile_misuse"]
 
 
 def test_rule_calc_shape(registry: Registry) -> None:

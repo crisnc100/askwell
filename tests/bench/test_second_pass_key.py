@@ -19,12 +19,12 @@ ITEM = EvalItem("fs-x", "fieldservice", "in_schema", "q", "SELECT 1", False, "ea
 def test_the_second_pass_is_in_the_checkpoint_key_only_when_on() -> None:
     assert second_pass_for(DEFAULT) == ""
     on = DEFAULT | {"second_pass"}
-    assert (
-        second_pass_for(on)
-        == f"{SECOND_PROMPT_VERSION}:computed3,keep_zero,metric_math,rank_within,second_agree,share"
+    assert second_pass_for(on) == (
+        f"{SECOND_PROMPT_VERSION}:"
+        "computed3,grouped_stats,keep_zero,metric_math,per_group,rank_within,second_agree,share"
     )
     assert second_pass_for(on - {"keep_zero", "second_agree"}) == (
-        f"{SECOND_PROMPT_VERSION}:computed3,metric_math,rank_within,share"
+        f"{SECOND_PROMPT_VERSION}:computed3,grouped_stats,metric_math,per_group,rank_within,share"
     )
 
     base = Task("fieldservice", "m", 1, "ledgerline", ITEM, "p", "r")
@@ -32,10 +32,15 @@ def test_the_second_pass_is_in_the_checkpoint_key_only_when_on() -> None:
     keys = {
         base.key,
         replace(base, second=second_pass_for(on)).key,
-        replace(base, second=second_pass_for(on - {"computed3"})).key,
-        replace(base, second=second_pass_for(on - {"second_agree"})).key,
+        *(
+            replace(base, second=second_pass_for(on - {slot})).key
+            for slot in ("computed3", "second_agree", "grouped_stats", "per_group")
+        ),
+        replace(
+            base, second=second_pass_for(on).replace(SECOND_PROMPT_VERSION, "interpret-second-v2")
+        ).key,
     }
-    assert len(keys) == 4
+    assert len(keys) == 7
 
 
 class _Service:
