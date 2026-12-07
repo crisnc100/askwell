@@ -377,9 +377,9 @@ class AskService:
     ) -> AskResult:
         """Answer one question. `trial` > 1 asks again as an independent sample: it is
         part of the prompt version, so it gets its own recording. `hidden` names tables
-        and fields the asker switched off (askwell/core/hiding.py), already checked
-        with `check_hidden`; the ask runs against a registry without them, and its audit
-        row lists them.
+        and fields the asker switched off (askwell/core/hiding.py); the ask runs against
+        a registry without them, and its audit row lists them. The API calls
+        `check_hidden` first, so a bad list is refused before any audit row is written.
 
         This is the one place that guarantees every ask exactly one audit row. The paths
         inside (answered, refused, query error, budget stop) write their own row; any
@@ -395,6 +395,7 @@ class AskService:
 
         def build() -> AskTarget:
             full = self.target(schema_id)
+            hiding.check(full.registry, names)
             return replace(full, registry=hiding.reduce(full.registry, names), audit=audit)
 
         return self._audited(schema_id, audit, build, question, trial, context)

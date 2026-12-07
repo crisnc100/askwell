@@ -371,3 +371,12 @@ def test_an_empty_list_asks_exactly_as_no_list(client_and_rows: Any) -> None:
     assert "hidden" not in empty.json()
     assert omitted.json()["rows"] == empty.json()["rows"]
     assert all("hidden" not in json.loads(r["validation"]) for r in rows())
+
+
+def test_the_service_checks_the_list_itself(
+    settings: Settings, fieldservice_config: dict[str, SchemaConfig], audit_engine: Engine
+) -> None:
+    service, gateway = scripted_service(settings, fieldservice_config, [UNPAID], audit_engine)
+    with pytest.raises(hiding.HiddenNameError):
+        service.ask("fieldservice", "q", hidden=["invoices.id"])
+    assert gateway.calls == []
