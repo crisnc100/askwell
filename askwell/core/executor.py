@@ -67,10 +67,12 @@ class Execution:
     sql: str
     params: dict[str, Any]
     result: QueryResult
-    # A top-N whose next row ties with its last on every ORDER BY value, or a top-N
-    # within groups where some group's does: which rows made the list is arbitrary, and
-    # the answer says so.
+    # A top-N whose next row ties with its last on every ORDER BY value: which rows
+    # made the list is arbitrary, and the answer says so.
     tied_at_cutoff: bool = False
+    # The same within a ranking's groups: some group's next row ties with its last kept
+    # row.
+    tied_within_group: bool = False
 
 
 def readonly_engine(url: str) -> Engine:
@@ -226,15 +228,14 @@ class Executor:
             if self.audit is not None:
                 self.audit.record(entry)
             raise
-        tied = False
+        tied = tied_within = False
         if peek:
             result, tied = _cut_peek(plan, result)
         if plan.rank is not None:
             result, tied_within = _cut_tie_flag(result)
-            tied = tied or tied_within
         if self.audit is not None:
             self.audit.record(replace(entry, row_count=result.row_count, outcome="answered"))
-        return Execution(trace, sql, params, result, tied)
+        return Execution(trace, sql, params, result, tied, tied_within)
 
 
 def _cut_peek(plan: QueryPlan, result: QueryResult) -> tuple[QueryResult, bool]:

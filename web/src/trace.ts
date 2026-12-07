@@ -83,11 +83,13 @@ function rankLine(rank: Json): string | null {
   return `Kept: ${rows} for each ${within.join(" and ")}, by ${order.join(", then ")}; rows tied at the cut are cut in a fixed order, and the answer says so.`;
 }
 
-/** The note under an answer whose cut fell inside a tie. */
-export function tieNote(intent: unknown): string {
-  return isObject(intent) && isObject(intent.rank_within)
-    ? "In at least one group, more rows tie with the last one kept."
-    : "More rows tie with the last one shown.";
+/** The notes under an answer whose cut fell inside a tie: the list's own limit, a
+ * group's cut in a ranking within groups, or both. */
+export function tieNotes(answer: { tied_at_cutoff?: boolean; tied_within_group?: boolean }): string[] {
+  const notes: string[] = [];
+  if (answer.tied_within_group) notes.push("In at least one group, more rows tie with the last one kept.");
+  if (answer.tied_at_cutoff) notes.push("More rows tie with the last one shown.");
+  return notes;
 }
 
 function relatedLine(metric: Json): string | null {

@@ -4,7 +4,7 @@ import { ApiError, demo, type Answer } from "./api";
 import { append, clear, h } from "./dom";
 import schema from "./demo-schema.json";
 import recorded from "./recorded-answer.json";
-import { tieNote } from "./trace";
+import { tieNotes } from "./trace";
 
 // Workspace links handed out before the app moved to /try/ were "/#ws=<id>"; they keep
 // working by forwarding, with the id still only in the fragment. A link pasted into a
@@ -406,7 +406,7 @@ function fill(answer: Answer): void {
       ),
     );
     if (answer.truncated) rows.appendChild(h("p", { class: "step-note" }, "Only the first rows are shown."));
-    if (answer.tied_at_cutoff) rows.appendChild(h("p", { class: "step-note tie-note" }, tieNote(answer.intent)));
+    for (const note of tieNotes(answer)) rows.appendChild(h("p", { class: "step-note tie-note" }, note));
   }
 
   const count = answer.rows.length;

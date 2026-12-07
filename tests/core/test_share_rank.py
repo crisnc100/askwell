@@ -724,3 +724,23 @@ def test_a_ranking_over_two_fields_with_one_label_builds_and_runs(
     execution = _run(engine, registry, **intent)
     assert execution.result.columns == ["id", "id"]
     assert execution.result.rows == [(102, 102), (104, 104), (106, 106)]
+
+
+def test_the_answer_says_which_cut_fell_inside_a_tie(engine: Engine, registry: Registry) -> None:
+    """f4: the list's own limit and a group's cut are reported apart."""
+    global_only = _by_region_customer(
+        REVENUE,
+        filters=DONE,
+        rank_within=_top(2),
+        order_by=[{"target": "revenue", "direction": "desc"}],
+        limit=2,
+    )
+    execution = _run(engine, registry, **global_only)
+    assert execution.result.rows == [("south", 4, "Dune", 200), ("north", 1, "Acme", 150)]
+    assert execution.tied_at_cutoff is True
+    assert execution.tied_within_group is False
+    group_only = _run(
+        engine, registry, **_by_region_customer(REVENUE, filters=DONE, rank_within=_top(1))
+    )
+    assert group_only.tied_at_cutoff is False
+    assert group_only.tied_within_group is True

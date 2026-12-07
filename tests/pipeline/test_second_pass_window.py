@@ -81,3 +81,12 @@ def test_end_to_end_top_row_within_each_group(
     assert [tuple(r) for r in result.rows] == [latest[t] for t in sorted(latest)]
     assert result.columns == ["technicians__full_name", "id"]
     assert result.tied_at_cutoff is False
+
+
+def test_an_answer_reports_a_tie_within_a_group_on_its_own(
+    settings: Settings, fieldservice_config: dict[str, SchemaConfig]
+) -> None:
+    result = _ask(settings, fieldservice_config, LATEST)
+    shown = result.to_dict()
+    assert shown["tied_within_group"] is result.tied_within_group
+    assert shown["tied_at_cutoff"] is False

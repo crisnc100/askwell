@@ -79,6 +79,7 @@ export interface ClarificationOption {
   rows: unknown[][];
   truncated: boolean;
   tied_at_cutoff?: boolean;
+  tied_within_group?: boolean;
 }
 
 export interface Clarification {
@@ -97,6 +98,7 @@ export interface Answer {
   rows: unknown[][];
   truncated: boolean;
   tied_at_cutoff?: boolean;
+  tied_within_group?: boolean;
   refusal: string | null;
   explanation: { message: string; suggestion: string } | null;
   clarification?: Clarification | null;
