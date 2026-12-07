@@ -578,14 +578,6 @@
   vertical-align: 0.1em;
 }
 
-.flow-tally {
-  margin: 8px 0 0;
-  font-size: 0.9375rem;
-}
-.flow-tally strong {
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-}
 .flow-log {
   margin: 10px 0 0;
   padding-top: 8px;

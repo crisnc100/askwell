@@ -39,13 +39,6 @@ const QUERY_FAILED = "the query failed";
 const ROWS_SHOWN = 5;
 const STEP_MS = 2600;
 
-// What the page itself knows of the AI's brief: the demo registry it ships for the carbon copy.
-export interface Brief {
-  tables: number;
-  columns: number;
-  hidden: string[];
-}
-
 const PART = {
   limits: { name: "Limits", path: "askwell/workspace/limits.py" },
   prompt: { name: "Prompt builder", path: "askwell/pipeline/prompt.py" },
@@ -269,7 +262,7 @@ function dateLines(answer: Answer): string[] {
   return [`“${span}” became ${dates[0].replace("T", " ")} to ${dates[1].replace("T", " ")}`];
 }
 
-export function flowSteps(answer: Answer, brief: Brief | null = null): Step[] {
+export function flowSteps(answer: Answer): Step[] {
   const steps: Step[] = [{ lane: "you", title: "You ask", body: [h("p", { class: "flow-question" }, answer.question)] }];
   steps.push({
     lane: "code",
@@ -297,23 +290,9 @@ export function flowSteps(answer: Answer, brief: Brief | null = null): Step[] {
     part: PART.prompt,
     body: [
       note("The question, plus the names of the tables and columns it may use. No rows."),
-      // The answer does not say what this ask's brief held, so the counts are the
-      // published registry's, and say so.
-      brief
-        ? h(
-            "p",
-            { class: "flow-tally" },
-            "The demo's published registry: ",
-            h("strong", {}, String(brief.tables)), " tables, ",
-            h("strong", {}, String(brief.columns)), " columns",
-            brief.hidden.length ? `; ${brief.hidden.length} never shown` : "",
-            ".",
-          )
-        : null,
       more(
-        h("p", {}, "Each column also goes with its type, a short description and, for category columns, the allowed labels. The carbon copy above lists the published registry."),
+        h("p", {}, "Each column also goes with its type, a short description and, for category columns, the allowed labels."),
         truncation.length ? h("p", {}, "This ask's brief was shortened to fit: ", truncation.join("; ")) : null,
-        brief?.hidden.length ? h("p", {}, "Never shown, by the published registry: ", h("code", {}, brief.hidden.join(", "))) : null,
       ),
     ],
   });
@@ -563,7 +542,7 @@ function stepItem(step: Step, index: number): HTMLElement {
 }
 
 export interface Flow {
-  open(answer: Answer, label: string, brief?: Brief): void;
+  open(answer: Answer, label: string): void;
   close(): void;
   readonly isOpen: boolean;
 }
@@ -714,9 +693,9 @@ export function mountFlow(root: HTMLElement, onClose: () => void): Flow {
     get isOpen() {
       return !root.hidden;
     },
-    open(answer: Answer, label: string, brief?: Brief) {
+    open(answer: Answer, label: string) {
       stopTimer();
-      const steps = flowSteps(answer, brief ?? null);
+      const steps = flowSteps(answer);
       titles = steps.map((step) => `${laneName(step.lane)}: ${step.title}`);
       items = steps.map(stepItem);
       const used = new Set(steps.flatMap((step) => [...(step.node ? [step.node] : []), ...(step.uses ?? [])]));
