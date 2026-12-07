@@ -1685,8 +1685,9 @@ class _Validator:
         within: tuple[str, ...],
     ) -> tuple[PlanOrder, ...] | None:
         """A grouped ranking orders by a metric or by a group that is not one of `within`
-        (it would be the same value for the whole group). Not by a share: a share and its
-        metric rank the same rows in the same order within a group."""
+        (it would be the same value for the whole group). Not by a share: a share is a
+        window column of the same step as the ranking's own window, so the ranking cannot
+        read it."""
         out: list[PlanOrder] = []
         by_label = {m.label: m for m in metrics}
         for index, order in enumerate(rank.order_by):
