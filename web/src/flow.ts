@@ -10,8 +10,11 @@ import { formulaLines, tieNotes } from "./trace";
 type Json = Record<string, unknown>;
 type Lane = "you" | "ai" | "code";
 
+export type NodeId = "limits" | "brief" | "model" | "reader" | "check" | "second" | "sql" | "run" | "answer";
+
 interface Step {
   lane: Lane;
+  node?: NodeId;
   title: string;
   part?: { name: string; path: string };
   body: Child[];
@@ -32,8 +35,18 @@ const QUERY_FAILED = "the query failed";
 const ROWS_SHOWN = 5;
 const STEP_MS = 2600;
 
+// What the page itself knows of the AI's brief: the demo registry it ships for the carbon copy.
+export interface Brief {
+  tables: number;
+  columns: number;
+  hidden: string[];
+}
+
 const PART = {
+  limits: { name: "Limits", path: "askwell/workspace/limits.py" },
+  prompt: { name: "Prompt builder", path: "askwell/pipeline/prompt.py" },
   model: { name: "Model call", path: "askwell/llm/gateway.py" },
+  reader: { name: "Form reader", path: "askwell/llm/gateway.py" },
   validator: { name: "Validator", path: "askwell/core/validate.py" },
   second: { name: "Second try", path: "askwell/pipeline/service.py" },
   agree: { name: "Agreement check", path: "askwell/pipeline/service.py" },
@@ -41,7 +54,22 @@ const PART = {
   sql: { name: "SQL builder", path: "askwell/core/sqlbuild.py" },
   executor: { name: "Read-only runner", path: "askwell/core/executor.py" },
   answer: { name: "Answer", path: "askwell/pipeline/graph.py" },
+  log: { name: "Ask log", path: "askwell/core/audit.py" },
 };
+
+function source(path: string): HTMLElement {
+  return h(
+    "a",
+    { attrs: { href: SOURCE + path, target: "_blank", rel: "noopener noreferrer" } },
+    path,
+    h("span", { class: "visually-hidden" }, " (source on GitHub, opens in a new tab)"),
+  );
+}
+
+// The deeper bits stay folded, so each step reads as one plain sentence first.
+function more(...children: Child[]): HTMLElement {
+  return h("details", { class: "flow-more" }, h("summary", {}, "More detail"), h("div", { class: "flow-more-body" }, ...children));
+}
 
 function text(value: unknown): string | null {
   return typeof value === "string" && value ? value : null;
@@ -102,36 +130,45 @@ function attemptSteps(attempts: Json[], label: string): Step[] {
   const steps: Step[] = [];
   attempts.forEach((attempt, i) => {
     const retry = i > 0;
+    const last = i === attempts.length - 1;
     const parseError = text(attempt.parse_error);
     const intent = attempt.intent;
     const unanswerable = isObject(intent) && intent.intent_type === "unanswerable";
+    const sentBack = (why: string) =>
+      note(last ? (retry ? "That was its one retry, so no query is built." : `No query is built from ${why}.`) : `Sent back to the AI once, with ${why === "this form" ? "these reasons" : "the reason"}.`);
     steps.push({
       lane: "ai",
-      title: retry ? `${label}Fills the form again` : `${label}Reads the question and fills the form`,
+      node: "model",
+      title: retry ? `${label}Fills the form again` : `${label}Fills in the form`,
       part: PART.model,
       body: [
-        note(
-          retry
-            ? "Given its last form and the check's reasons. Still no rows."
-            : "Given the question and the names on the carbon copy. No rows.",
-        ),
-        parseError ? verdict("fail", "Unreadable", ` Its answer was not a form: ${parseError}`) : null,
+        note(retry ? "Given its last form and the check's reasons. Still no rows." : "It answers with a filled-in form, not SQL."),
         ...(isObject(intent) ? formBlock(intent) : []),
       ],
     });
+    steps.push({
+      lane: "code",
+      node: "reader",
+      title: `${label}Reads the reply into the form`,
+      part: PART.reader,
+      body: parseError
+        ? [verdict("fail", "Doesn't fit", ` ${parseError}`), sentBack("this answer")]
+        : [
+            verdict("pass", "Fits"),
+            note("Every field has the type the form expects."),
+            isObject(intent) ? more(h("p", {}, "The form as code holds it:"), h("pre", { class: "flow-json" }, JSON.stringify(intent, null, 2))) : null,
+          ],
+    });
+    // An answer that did not fit has nothing to check; the reader's step already says
+    // what happens next.
+    if (parseError) return;
     const issues = issuesOf(attempt);
-    const last = i === attempts.length - 1;
     let body: Child[];
     if (issues.length) {
       body = [
         verdict("fail", "Turned down"),
         h("ul", { class: "flow-issues" }, ...issues.map((issue) => h("li", {}, issue.message, issue.code ? h("code", {}, issue.code) : null))),
-        note(last ? (retry ? "That was its one retry, so no query is built." : "No query is built from this form.") : "Sent back to the AI once, with these reasons."),
-      ];
-    } else if (parseError) {
-      body = [
-        verdict("fail", "Nothing to check"),
-        note(last ? (retry ? "That was its one retry, so no query is built." : "No query is built from this answer.") : "Sent back to the AI once, with the reason."),
+        sentBack("this form"),
       ];
     } else if (unanswerable) {
       body = [verdict("stop", "Nothing to build"), note("The AI marked the question as one it can't answer safely.")];
@@ -140,7 +177,7 @@ function attemptSteps(attempts: Json[], label: string): Step[] {
     } else {
       body = [verdict("pass", "Passed"), note("Every table, column and value on the form is one this database may show.")];
     }
-    steps.push({ lane: "code", title: `${label}Checks the form against the registry`, part: PART.validator, body });
+    steps.push({ lane: "code", node: "check", title: `${label}Checks the form`, part: PART.validator, body });
   });
   return steps;
 }
@@ -168,12 +205,12 @@ function passSteps(pass: Pass, answer: Answer, label: string, isSecond: boolean)
     } else {
       body = [verdict("fail", "Not answered")];
     }
-    steps.push({ lane: "code", title: `${label}Compares the two fills`, part: PART.agree, body });
+    steps.push({ lane: "code", node: "second", title: `${label}Compares the two fills`, part: PART.agree, body });
   } else {
     steps.push(...attemptSteps(pass.attempts, label));
   }
   if (pass.stopped) {
-    steps.push({ lane: "code", title: `${label}Stops`, part: PART.budget, body: [verdict("stop", "Stopped"), note(`${pass.stopped[0].toUpperCase()}${pass.stopped.slice(1)}.`)] });
+    steps.push({ lane: "code", node: "limits", title: `${label}Stops`, part: PART.budget, body: [verdict("stop", "Stopped"), note(`${pass.stopped[0].toUpperCase()}${pass.stopped.slice(1)}.`)] });
   }
   return steps;
 }
@@ -197,14 +234,69 @@ function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-export function flowSteps(answer: Answer): Step[] {
+function dateLines(answer: Answer): string[] {
+  const intent = answer.intent;
+  const range = isObject(intent) && isObject(intent.date_range) ? intent.date_range : null;
+  const relative = range ? text(range.relative) : null;
+  const dates = Object.values(answer.params ?? {}).filter(
+    (value): value is string => typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value),
+  );
+  if (!relative || !dates.length) return [];
+  const span = relative.replace(/_/g, " ").replace(/\bn\b/, String(range?.n ?? "n"));
+  return [`“${span}” became ${dates.map((d) => d.replace("T", " ")).join(" to ")}`];
+}
+
+export function flowSteps(answer: Answer, brief: Brief | null = null): Step[] {
   const steps: Step[] = [{ lane: "you", title: "You ask", body: [h("p", { class: "flow-question" }, answer.question)] }];
+  steps.push({
+    lane: "code",
+    node: "limits",
+    title: "Checks the limits",
+    part: PART.limits,
+    body: [
+      note("Within the per-visitor and spending limits, so the ask goes ahead."),
+      more(
+        h(
+          "ul",
+          { class: "flow-facts" },
+          h("li", {}, "A cap on asks per hour from one address · ", source("askwell/workspace/limits.py")),
+          h("li", {}, "A spending budget for each ask · ", source("askwell/llm/budget.py")),
+          h("li", {}, "On the live site, a daily spending cap · ", source("askwell/llm/daily.py")),
+        ),
+      ),
+    ],
+  });
+  const truncation = list((answer as unknown as Json).prompt_truncation).filter((line): line is string => typeof line === "string");
+  steps.push({
+    lane: "code",
+    node: "brief",
+    title: "Writes the AI's brief",
+    part: PART.prompt,
+    body: [
+      note("The question, plus the names of the tables and columns it may use. No rows."),
+      brief
+        ? h(
+            "p",
+            { class: "flow-tally" },
+            h("strong", {}, String(brief.tables)), " tables, ",
+            h("strong", {}, String(brief.columns)), " columns named",
+            brief.hidden.length ? `; ${plural(brief.hidden.length, "column", "columns")} never shown` : "",
+          )
+        : null,
+      more(
+        h("p", {}, "Each column also goes with its type, a short description and, for category columns, the allowed labels. The carbon copy above lists exactly what was named."),
+        truncation.length ? h("p", {}, "Shortened to fit: ", truncation.join("; ")) : null,
+        brief?.hidden.length ? h("p", {}, "Never shown: ", h("code", {}, brief.hidden.join(", "))) : null,
+      ),
+    ],
+  });
   const { first, second } = passes(answer);
   steps.push(...passSteps(first, answer, "", false));
   if (second) {
     steps.push({
       lane: "code",
-      title: "Tries once more, with the full form",
+      node: "second",
+      title: "Second try, with the full form",
       part: PART.second,
       body: [
         note("The first try ended without a form that passed, so code asks the AI once more with the full form, which covers more kinds of question."),
@@ -216,26 +308,53 @@ export function flowSteps(answer: Answer): Step[] {
 
   const answered = answer.sql !== null && !answer.refusal;
   if (answered) {
+    const readable = readableSql(answer.sql as string, answer.params);
+    const links = readable.split("\n").filter((line) => /\bJOIN\b/.test(line));
+    const values = Object.entries(answer.params ?? {});
+    const dates = dateLines(answer);
     steps.push({
       lane: "code",
-      title: "Builds the SQL from the form",
+      node: "sql",
+      title: "Builds the SQL",
       part: PART.sql,
       body: [
-        h("pre", { class: "flow-sql" }, h("code", {}, readableSql(answer.sql as string, answer.params))),
-        note("Written by code from the checked form, shown with its values written in. The AI never writes SQL."),
+        note("Code writes the query from the checked form. The AI never writes SQL."),
+        h("pre", { class: "flow-sql" }, h("code", {}, readable)),
+        dates.length ? note("Dates worked out by code: ", dates.join("; "), ".") : null,
+        links.length || values.length
+          ? more(
+              links.length ? h("p", {}, "Tables linked by code, along the links the registry allows:") : null,
+              links.length ? h("ul", { class: "flow-facts" }, ...links.map((line) => h("li", {}, h("code", {}, line)))) : null,
+              values.length ? h("p", {}, "The values travel separately from the query, so none can change what it does:") : null,
+              values.length
+                ? h("ul", { class: "flow-facts" }, ...values.map(([key, value]) => h("li", {}, h("code", {}, `${key} = ${JSON.stringify(value)}`))))
+                : null,
+            )
+          : null,
       ],
     });
     const count = answer.rows.length;
-    const more = count - Math.min(count, ROWS_SHOWN);
+    const extra = count - Math.min(count, ROWS_SHOWN);
     steps.push({
       lane: "code",
-      title: "Runs the query, read-only",
+      node: "run",
+      title: "Runs it read-only",
       part: PART.executor,
       body: [
         h("p", { class: "flow-count" }, plural(count, "row", "rows"), " came back."),
         count ? rowsTable(answer) : null,
-        more > 0 ? note(`And ${plural(more, "more row", "more rows")}.`) : null,
-        answer.truncated ? note("Only the first rows are kept.") : null,
+        extra > 0 ? note(`And ${plural(extra, "more row", "more rows")}.`) : null,
+        answer.truncated ? note("More rows matched than the cap allows, so only the first are kept.") : null,
+        ...tieNotes(answer).map((line) => note(line)),
+        more(
+          h(
+            "ul",
+            { class: "flow-facts" },
+            h("li", {}, "The database connection is read-only: it refuses any change."),
+            h("li", {}, "A time limit stops a slow query."),
+            h("li", {}, "Rows past the cap are never fetched."),
+          ),
+        ),
       ],
       aside: h(
         "div",
@@ -247,27 +366,43 @@ export function flowSteps(answer: Answer): Step[] {
     const single = count === 1 && answer.columns.length === 1 ? cellText(answer.rows[0][0]) : null;
     steps.push({
       lane: "code",
+      node: "answer",
       title: "Hands you the answer",
       part: PART.answer,
       body: [
         h("p", { class: "flow-result" }, h("span", { class: "flow-mark" }, "Checked"), " ", single ?? plural(count, "row", "rows")),
         note("The form and the SQL above show how it was made."),
-        ...tieNotes(answer).map((line) => note(line)),
+        logLine(answer),
       ],
     });
   } else {
     const reason = answer.refusal ?? "the form did not pass the check";
     steps.push({
       lane: "code",
+      node: "answer",
       title: "Says it can't answer",
       part: PART.answer,
       body: [
         h("p", { class: "flow-result is-refused" }, h("span", { class: "flow-mark" }, "Not answered"), " ", `${reason[0].toUpperCase()}${reason.slice(1)}.`),
         note(reason === QUERY_FAILED ? "The form passed, but its query failed, so there are no rows to show." : "No SQL was built and no query ran. It said so instead of guessing."),
+        logLine(answer),
       ],
     });
   }
   return steps;
+}
+
+// Only an ask that carries its trace id was written to the ask log; a recorded answer
+// shipped with the page was not asked here.
+function logLine(answer: Answer): HTMLElement | null {
+  if (!answer.trace_id) return null;
+  return h(
+    "p",
+    { class: "flow-log" },
+    "Logged as ask ", h("code", {}, answer.trace_id.slice(0, 8)),
+    ": the question, the form, the SQL and the row count. Never the rows. · ",
+    source(PART.log.path),
+  );
 }
 
 function laneName(lane: Lane): string {
@@ -289,17 +424,12 @@ function stepItem(step: Step, index: number): HTMLElement {
           "p",
           { class: "flow-part" },
           `${step.part.name} · `,
-          h(
-            "a",
-            { attrs: { href: SOURCE + step.part.path, target: "_blank", rel: "noopener noreferrer" } },
-            step.part.path,
-            h("span", { class: "visually-hidden" }, " (source on GitHub, opens in a new tab)"),
-          ),
+          source(step.part.path),
         )
       : null,
     ...step.body,
   );
-  const item = h("li", { class: "flow-step", attrs: { "data-lane": step.lane } });
+  const item = h("li", { class: "flow-step", attrs: { "data-lane": step.lane, "data-node": step.node ?? "" } });
   if (step.lane === "you") {
     append(item, card);
   } else if (step.lane === "code") {
@@ -311,7 +441,7 @@ function stepItem(step: Step, index: number): HTMLElement {
 }
 
 export interface Flow {
-  open(answer: Answer, label: string): void;
+  open(answer: Answer, label: string, brief?: Brief): void;
   close(): void;
   readonly isOpen: boolean;
 }
@@ -430,9 +560,9 @@ export function mountFlow(root: HTMLElement, onClose: () => void): Flow {
     get isOpen() {
       return !root.hidden;
     },
-    open(answer: Answer, label: string) {
+    open(answer: Answer, label: string, brief?: Brief) {
       stopTimer();
-      const steps = flowSteps(answer);
+      const steps = flowSteps(answer, brief ?? null);
       titles = steps.map((step) => `${laneName(step.lane)}: ${step.title}`);
       items = steps.map(stepItem);
       clear(list);

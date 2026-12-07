@@ -302,7 +302,11 @@ flowOpen.addEventListener("click", () => {
     flowOpen.setAttribute("aria-expanded", "false");
     return;
   }
-  flow.open(shown, `No. ${slipNo.value}, “${shown.question}”`);
+  flow.open(shown, `No. ${slipNo.value}, “${shown.question}”`, {
+    tables: schema.length,
+    columns: schema.reduce((sum, t) => sum + t.shown.length, 0),
+    hidden: schema.flatMap((t) => t.hidden.map((column) => `${t.table}.${column}`)),
+  });
   flowOpen.setAttribute("aria-expanded", "true");
 });
 

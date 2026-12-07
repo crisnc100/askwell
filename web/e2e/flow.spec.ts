@@ -120,7 +120,58 @@ const RETRIED = {
   },
 };
 
+const UNPAID_ATTEMPT = RETRIED.validation.attempts[1];
+
+const UNREADABLE = {
+  ...FIXTURE.answers["How many invoices are still unpaid?"],
+  question: "Unpaid invoice count?",
+  validation: {
+    ok: true,
+    attempts: [
+      { answer: "not a form", intent: null, parse_error: "text did not validate: Field required", issues: [], provenance: null },
+      UNPAID_ATTEMPT,
+    ],
+  },
+};
+
+const DATED = {
+  trace_id: "3f2a9c1e-7b44-4d0e-9a51-0c6f1e2d8b77",
+  question: "How many invoices for work orders were issued last month?",
+  intent: {
+    intent_type: "summary",
+    entity: "invoices",
+    metrics: [{ agg: "count", alias: "n" }],
+    date_range: { field: "issued_at", relative: "last_month" },
+  },
+  validation: {
+    ok: true,
+    attempts: [
+      {
+        answer: "{}",
+        intent: {
+          intent_type: "summary",
+          entity: "invoices",
+          metrics: [{ agg: "count", alias: "n" }],
+          date_range: { field: "issued_at", relative: "last_month" },
+        },
+        parse_error: null,
+        issues: [],
+        provenance: null,
+      },
+    ],
+  },
+  sql:
+    "SELECT count(*) AS n \nFROM invoices AS t0 JOIN work_orders AS t1 ON t1.id = t0.work_order_id \nWHERE t0.issued_at >= %(param_1)s AND t0.issued_at < %(param_2)s",
+  params: { param_1: "2026-11-01T00:00:00", param_2: "2026-12-01T00:00:00" },
+  columns: ["n"],
+  rows: [[42]],
+  truncated: false,
+  refusal: null,
+};
+
 const EXTRA: Record<string, unknown> = {
+  [UNREADABLE.question as string]: UNREADABLE,
+  [DATED.question]: DATED,
   [SECOND_PASS.question]: SECOND_PASS,
   [DISAGREED.question]: DISAGREED,
   [RETRIED.question as string]: RETRIED,
@@ -166,19 +217,23 @@ test("the control opens a replay of the answer on the slip and plays its steps i
   await expect(visibleSteps(page).first()).toContainText("How many invoices are still unpaid?");
   await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
   await expect(visibleSteps(page)).toHaveCount(2, { timeout: 5_000 });
-  await expect(visibleSteps(page).nth(1)).toHaveAttribute("data-lane", "ai");
+  await expect(visibleSteps(page).nth(1)).toHaveAttribute("data-lane", "code");
   await expect(visibleSteps(page).nth(1)).toHaveAttribute("aria-current", "step");
   await expect(visibleSteps(page)).toHaveCount(3, { timeout: 5_000 });
-  await expect(visibleSteps(page).nth(2)).toHaveAttribute("data-lane", "code");
-  await expect(page.locator("#flow-position")).toHaveText("Step 3 of 6");
-  await expect(page.locator("#flow-announce")).toHaveText(/Step 3 of 6: Code: Checks the form/);
+  await expect(page.locator("#flow-position")).toHaveText("Step 3 of 9");
+  await expect(page.locator("#flow-announce")).toHaveText("Step 3 of 9: Code: Writes the AI's brief");
+  await expect(visibleSteps(page)).toHaveCount(4, { timeout: 5_000 });
+  await expect(visibleSteps(page).nth(3)).toHaveAttribute("data-lane", "ai");
 
   await expect(titles(page)).toHaveText([
     /^YouYou ask$/,
-    /^AIReads the question and fills the form$/,
-    /^CodeChecks the form against the registry$/,
-    /^CodeBuilds the SQL from the form$/,
-    /^CodeRuns the query, read-only$/,
+    /^CodeChecks the limits$/,
+    /^CodeWrites the AI's brief$/,
+    /^AIFills in the form$/,
+    /^CodeReads the reply into the form$/,
+    /^CodeChecks the form$/,
+    /^CodeBuilds the SQL$/,
+    /^CodeRuns it read-only$/,
     /^CodeHands you the answer$/,
   ]);
 });
@@ -188,25 +243,29 @@ test("every value in the replay is read from the answer", async ({ page }) => {
   await page.getByRole("button", { name: "See the flow in action" }).click();
   await page.getByRole("button", { name: "Show all" }).click();
   const steps = page.locator("#flow-steps > li");
-  await expect(steps.nth(1).locator(".form-lines")).toContainText("status = unpaid");
-  await expect(steps.nth(2)).toContainText("Passed");
-  await expect(steps.nth(3).locator(".flow-sql")).toContainText("FROM invoices");
-  await expect(steps.nth(3).locator(".flow-sql")).toContainText("'unpaid'");
-  await expect(steps.nth(4)).toContainText("1 row came back.");
-  await expect(steps.nth(4).locator(".answer-rows td")).toHaveText(["161"]);
-  await expect(steps.nth(4).locator(".flow-none")).toContainText("Rows sent to the AI: 0");
-  await expect(steps.nth(5)).toContainText("Checked 161");
-  await expect(steps.nth(5)).toContainText("The form and the SQL above show how it was made.");
+  await expect(steps.nth(2)).toContainText("8 tables, 51 columns named; 2 columns never shown");
+  await expect(steps.nth(3).locator(".form-lines")).toContainText("status = unpaid");
+  await expect(steps.nth(4)).toContainText("Fits");
+  await expect(steps.nth(5)).toContainText("Passed");
+  await expect(steps.nth(6).locator(".flow-sql")).toContainText("FROM invoices");
+  await expect(steps.nth(6).locator(".flow-sql")).toContainText("'unpaid'");
+  await expect(steps.nth(7)).toContainText("1 row came back.");
+  await expect(steps.nth(7).locator(".answer-rows td")).toHaveText(["161"]);
+  await expect(steps.nth(7).locator(".flow-none")).toContainText("Rows sent to the AI: 0");
+  await expect(steps.nth(8)).toContainText("Checked 161");
+  await expect(steps.nth(8)).toContainText("The form and the SQL above show how it was made.");
+  // The recorded answer shipped with the page carries no trace id: it was not logged here.
+  await expect(steps.nth(8).locator(".flow-log")).toHaveCount(0);
   // Only the question spans both lanes; the answer is code's, in code's lane.
   await expect(steps.nth(0)).toHaveAttribute("data-lane", "you");
-  await expect(steps.nth(5)).toHaveAttribute("data-lane", "code");
-  await expect(steps.nth(5).locator(".flow-aside.lane-ai")).toHaveCount(1);
-  const answerBox = await steps.nth(5).locator(".flow-card").boundingBox();
+  await expect(steps.nth(8)).toHaveAttribute("data-lane", "code");
+  await expect(steps.nth(8).locator(".flow-aside.lane-ai")).toHaveCount(1);
+  const answerBox = await steps.nth(8).locator(".flow-card").boundingBox();
   const aiLane = await page.locator(".flow-lanes .lane-ai").boundingBox();
   expect(answerBox!.x + answerBox!.width).toBeLessThanOrEqual(aiLane!.x + 1);
   // What the AI did sits in its own lane, printed as carbon; code's steps sit beside it.
-  await expect(steps.nth(1).locator(".flow-card")).toHaveClass(/lane-ai/);
-  await expect(steps.nth(3).locator(".flow-card")).toHaveClass(/lane-code/);
+  await expect(steps.nth(3).locator(".flow-card")).toHaveClass(/lane-ai/);
+  await expect(steps.nth(6).locator(".flow-card")).toHaveClass(/lane-code/);
 });
 
 test("pause holds the replay, next step steps it, show all ends it", async ({ page }) => {
@@ -220,13 +279,13 @@ test("pause holds the replay, next step steps it, show all ends it", async ({ pa
 
   await page.getByRole("button", { name: "Next step" }).click();
   await expect(visibleSteps(page)).toHaveCount(2);
-  await expect(page.locator("#flow-position")).toHaveText("Step 2 of 6");
+  await expect(page.locator("#flow-position")).toHaveText("Step 2 of 9");
   await page.waitForTimeout(3_500);
   await expect(visibleSteps(page)).toHaveCount(2);
 
   await page.getByRole("button", { name: "Show all" }).click();
-  await expect(visibleSteps(page)).toHaveCount(6);
-  await expect(page.locator("#flow-position")).toHaveText("All 6 steps");
+  await expect(visibleSteps(page)).toHaveCount(9);
+  await expect(page.locator("#flow-position")).toHaveText("All 9 steps");
   await expect(page.getByRole("button", { name: "Next step" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Show all" })).toBeDisabled();
 
@@ -248,7 +307,7 @@ test("the replay works from the keyboard", async ({ page }) => {
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: "Show all" })).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(visibleSteps(page)).toHaveCount(6);
+  await expect(visibleSteps(page)).toHaveCount(9);
   await page.getByRole("button", { name: "Close" }).focus();
   await page.keyboard.press("Enter");
   await expect(page.locator("#flow")).toBeHidden();
@@ -260,8 +319,8 @@ test("with reduced motion every step is shown at once and nothing moves", async 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await demo(page);
   await page.getByRole("button", { name: "See the flow in action" }).click();
-  await expect(visibleSteps(page)).toHaveCount(6);
-  await expect(page.locator("#flow-position")).toHaveText("All 6 steps");
+  await expect(visibleSteps(page)).toHaveCount(9);
+  await expect(page.locator("#flow-position")).toHaveText("All 9 steps");
   const animations = await page
     .locator("#flow-steps > li > *")
     .evaluateAll((els) => els.map((el) => getComputedStyle(el).animationName));
@@ -273,15 +332,18 @@ test("a refused ask replays its steps and stops without SQL or rows", async ({ p
   await askAndOpen(page, "Delete all void invoices.");
   await expect(titles(page)).toHaveText([
     /You ask$/,
-    /Reads the question and fills the form$/,
-    /Checks the form against the registry$/,
+    /Checks the limits$/,
+    /Writes the AI's brief$/,
+    /Fills in the form$/,
+    /Reads the reply into the form$/,
+    /Checks the form$/,
     /Says it can't answer$/,
   ]);
   const steps = page.locator("#flow-steps > li");
-  await expect(steps.nth(1)).toContainText("Can't answer safely");
-  await expect(steps.nth(2)).toContainText("Nothing to build");
-  await expect(steps.nth(3)).toContainText("The request asks to delete data");
-  await expect(steps.nth(3)).toContainText("No SQL was built and no query ran.");
+  await expect(steps.nth(3)).toContainText("Can't answer safely");
+  await expect(steps.nth(5)).toContainText("Nothing to build");
+  await expect(steps.nth(6)).toContainText("The request asks to delete data");
+  await expect(steps.nth(6)).toContainText("No SQL was built and no query ran.");
   await expect(page.locator("#flow .flow-sql")).toHaveCount(0);
 });
 
@@ -290,21 +352,25 @@ test("a retry shows the turned-down form, its reasons, and the form that passed"
   await askAndOpen(page, "How many unpaid bills?");
   await expect(titles(page)).toHaveText([
     /You ask$/,
-    /Reads the question and fills the form$/,
-    /Checks the form against the registry$/,
+    /Checks the limits$/,
+    /Writes the AI's brief$/,
+    /Fills in the form$/,
+    /Reads the reply into the form$/,
+    /Checks the form$/,
     /Fills the form again$/,
-    /Checks the form against the registry$/,
-    /Builds the SQL from the form$/,
-    /Runs the query, read-only$/,
+    /Reads the reply into the form$/,
+    /Checks the form$/,
+    /Builds the SQL$/,
+    /Runs it read-only$/,
     /Hands you the answer$/,
   ]);
   const steps = page.locator("#flow-steps > li");
-  await expect(steps.nth(1).locator(".form-lines")).toContainText("bills");
-  await expect(steps.nth(2)).toContainText("Turned down");
-  await expect(steps.nth(2)).toContainText("there is no table bills");
-  await expect(steps.nth(2)).toContainText("Sent back to the AI once");
-  await expect(steps.nth(3).locator(".form-lines")).toContainText("status = unpaid");
-  await expect(steps.nth(4)).toContainText("Passed");
+  await expect(steps.nth(3).locator(".form-lines")).toContainText("bills");
+  await expect(steps.nth(5)).toContainText("Turned down");
+  await expect(steps.nth(5)).toContainText("there is no table bills");
+  await expect(steps.nth(5)).toContainText("Sent back to the AI once");
+  await expect(steps.nth(6).locator(".form-lines")).toContainText("status = unpaid");
+  await expect(steps.nth(8)).toContainText("Passed");
 });
 
 test("a second-try ask replays both tries, both fills and their agreement", async ({ page }) => {
@@ -312,31 +378,37 @@ test("a second-try ask replays both tries, both fills and their agreement", asyn
   await askAndOpen(page, SECOND_PASS.question);
   await expect(titles(page)).toHaveText([
     /You ask$/,
-    /Reads the question and fills the form$/,
-    /Checks the form against the registry$/,
+    /Checks the limits$/,
+    /Writes the AI's brief$/,
+    /Fills in the form$/,
+    /Reads the reply into the form$/,
+    /Checks the form$/,
     /Fills the form again$/,
-    /Checks the form against the registry$/,
-    /Tries once more, with the full form$/,
-    /Second try\. Fill 1: Reads the question and fills the form$/,
-    /Second try\. Fill 1: Checks the form against the registry$/,
-    /Second try\. Fill 2: Reads the question and fills the form$/,
-    /Second try\. Fill 2: Checks the form against the registry$/,
+    /Reads the reply into the form$/,
+    /Checks the form$/,
+    /Second try, with the full form$/,
+    /Second try\. Fill 1: Fills in the form$/,
+    /Second try\. Fill 1: Reads the reply into the form$/,
+    /Second try\. Fill 1: Checks the form$/,
+    /Second try\. Fill 2: Fills in the form$/,
+    /Second try\. Fill 2: Reads the reply into the form$/,
+    /Second try\. Fill 2: Checks the form$/,
     /Second try\. Compares the two fills$/,
-    /Builds the SQL from the form$/,
-    /Runs the query, read-only$/,
+    /Builds the SQL$/,
+    /Runs it read-only$/,
     /Hands you the answer$/,
   ]);
   const steps = page.locator("#flow-steps > li");
-  await expect(steps.nth(2)).toContainText("customers has no field site_count");
-  await expect(steps.nth(4)).toContainText("Nothing to build");
-  await expect(steps.nth(5)).toContainText("two fills side by side");
-  await expect(steps.nth(6).locator(".flow-words")).toContainText("sites = for each row, the count of its sites, 0 when it has none");
-  await expect(steps.nth(10)).toContainText("Agreed");
-  await expect(steps.nth(10)).toContainText("Both fills returned the same rows.");
-  await expect(steps.nth(12)).toContainText("7 rows came back.");
-  await expect(steps.nth(12).locator(".answer-rows tbody tr")).toHaveCount(5);
-  await expect(steps.nth(12)).toContainText("And 2 more rows.");
-  await expect(steps.nth(13)).toContainText("7 rows");
+  await expect(steps.nth(5)).toContainText("customers has no field site_count");
+  await expect(steps.nth(8)).toContainText("Nothing to build");
+  await expect(steps.nth(9)).toContainText("two fills side by side");
+  await expect(steps.nth(10).locator(".flow-words")).toContainText("sites = for each row, the count of its sites, 0 when it has none");
+  await expect(steps.nth(16)).toContainText("Agreed");
+  await expect(steps.nth(16)).toContainText("Both fills returned the same rows.");
+  await expect(steps.nth(18)).toContainText("7 rows came back.");
+  await expect(steps.nth(18).locator(".answer-rows tbody tr")).toHaveCount(5);
+  await expect(steps.nth(18)).toContainText("And 2 more rows.");
+  await expect(steps.nth(19)).toContainText("7 rows");
 });
 
 test("a second try whose fills disagreed ends with the first try's reason", async ({ page }) => {
@@ -358,7 +430,10 @@ test("each step names the part that did it and links to its source", async ({ pa
     els.map((el) => [el.textContent?.split(" · ")[0], el.querySelector("a")?.getAttribute("href")]),
   );
   const expected: Record<string, string> = {
+    Limits: "askwell/workspace/limits.py",
+    "Prompt builder": "askwell/pipeline/prompt.py",
     "Model call": "askwell/llm/gateway.py",
+    "Form reader": "askwell/llm/gateway.py",
     Validator: "askwell/core/validate.py",
     "Second try": "askwell/pipeline/service.py",
     "Agreement check": "askwell/pipeline/service.py",
@@ -438,4 +513,57 @@ test("with reduced motion a replay never scrolls the page", async ({ page }) => 
   await expect(visibleSteps(page)).toHaveCount(5, { timeout: 15_000 });
   await page.waitForTimeout(500);
   expect(await page.evaluate(() => window.scrollY)).toBe(before);
+});
+
+test("an answer that does not fit the form goes back to the AI without a check", async ({ page }) => {
+  await demo(page);
+  await askAndOpen(page, UNREADABLE.question as string);
+  await expect(titles(page)).toHaveText([
+    /You ask$/,
+    /Checks the limits$/,
+    /Writes the AI's brief$/,
+    /Fills in the form$/,
+    /Reads the reply into the form$/,
+    /Fills the form again$/,
+    /Reads the reply into the form$/,
+    /Checks the form$/,
+    /Builds the SQL$/,
+    /Runs it read-only$/,
+    /Hands you the answer$/,
+  ]);
+  const steps = page.locator("#flow-steps > li");
+  await expect(steps.nth(4)).toContainText("Doesn't fit");
+  await expect(steps.nth(4)).toContainText("text did not validate: Field required");
+  await expect(steps.nth(4)).toContainText("Sent back to the AI once, with the reason.");
+  await expect(steps.nth(6)).toContainText("Fits");
+});
+
+test("the deeper detail is folded and comes from the answer", async ({ page }) => {
+  await demo(page);
+  await askAndOpen(page, DATED.question);
+  const steps = page.locator("#flow-steps > li");
+  const sql = steps.nth(6);
+  await expect(sql).toContainText("Dates worked out by code: “last month” became 2026-11-01 00:00:00 to 2026-12-01 00:00:00.");
+  const fold = sql.locator("details.flow-more");
+  await expect(fold).not.toHaveAttribute("open", "");
+  await expect(fold.locator(".flow-facts").first()).toBeHidden();
+  await fold.locator("summary").click();
+  await expect(fold).toContainText("JOIN work_orders ON work_orders.id = invoices.work_order_id");
+  await expect(fold).toContainText('param_1 = "2026-11-01T00:00:00"');
+
+  const reader = steps.nth(4).locator("details.flow-more");
+  await reader.locator("summary").click();
+  await expect(reader.locator(".flow-json")).toContainText('"relative": "last_month"');
+
+  await expect(steps.nth(8).locator(".flow-log")).toContainText("Logged as ask 3f2a9c1e");
+  await expect(steps.nth(8).locator(".flow-log")).toContainText("Never the rows.");
+  await expect(steps.nth(8).locator(".flow-log a")).toHaveAttribute("href", `${SOURCE}askwell/core/audit.py`);
+
+  const limits = steps.nth(1).locator("details.flow-more");
+  await limits.locator("summary").click();
+  const hrefs = await limits.locator("a").evaluateAll((els) => els.map((el) => el.getAttribute("href")));
+  expect(hrefs).toEqual(["askwell/workspace/limits.py", "askwell/llm/budget.py", "askwell/llm/daily.py"].map((f) => SOURCE + f));
+  for (const file of ["askwell/llm/budget.py", "askwell/llm/daily.py", "askwell/core/audit.py"]) {
+    expect(fs.existsSync(path.join(HERE, "..", "..", file)), file).toBe(true);
+  }
 });
