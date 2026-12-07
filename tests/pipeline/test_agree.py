@@ -170,6 +170,37 @@ def test_different_plans_with_identical_rows_agree_and_answer_once(
     assert rows[0]["row_count"] == 1
 
 
+@pytest.mark.parametrize(
+    "second_order",
+    [[], [{"target": "id", "direction": "asc"}]],
+    ids=["one_ordered", "both_ordered"],
+)
+def test_agreement_compares_row_order_when_both_fills_sort(
+    settings: Settings,
+    fieldservice_config: dict[str, SchemaConfig],
+    audit_engine: Engine,
+    second_order: list[dict[str, str]],
+) -> None:
+    fill = {
+        "intent_type": "row_list",
+        "entity": "customers",
+        "select": ["id"],
+        "filters": [{"field": "id", "op": "in", "values": [1, 2]}],
+    }
+    descending = {**fill, "order_by": [{"target": "id", "direction": "desc"}]}
+    gateway = PerFillGateway([descending], [{**fill, "order_by": second_order}])
+    result = _service(settings, fieldservice_config, gateway, audit_engine).ask(
+        "fieldservice", "List customer IDs 1 and 2."
+    )
+    assert result.refusal is None
+    if second_order:
+        assert result.clarification is not None
+        assert [option.rows for option in result.clarification.options] == [[[2], [1]], [[1], [2]]]
+    else:
+        assert result.clarification is None
+        assert result.rows == [[2], [1]]
+
+
 def test_different_rows_return_clarification_with_plain_descriptions_and_record_pick(
     settings: Settings, fieldservice_config: dict[str, SchemaConfig], audit_engine: Engine
 ) -> None:

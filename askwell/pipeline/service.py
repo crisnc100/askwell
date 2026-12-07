@@ -178,6 +178,13 @@ def _jsonable(value: Any) -> Any:
     return value
 
 
+def _compare_in_order(plan1: QueryPlan, plan2: QueryPlan) -> bool:
+    return bool(plan1.order_by and plan2.order_by) or "date_series" in (
+        plan1.intent_type,
+        plan2.intent_type,
+    )
+
+
 def rows_agree(
     rows_a: Sequence[Sequence[Any]],
     rows_b: Sequence[Sequence[Any]],
@@ -782,12 +789,10 @@ class AskService:
                 validation,
                 total,
             )
-        ordered = bool(plan1.order_by) or bool(plan2.order_by)
-        ordered = ordered or "date_series" in (plan1.intent_type, plan2.intent_type)
         if not rows_agree(
             exec1.result.rows,
             exec2.result.rows,
-            ordered=ordered,
+            ordered=_compare_in_order(plan1, plan2),
             row_cap=self.settings.row_cap,
             columns=(exec1.result.columns, exec2.result.columns),
         ):
@@ -1074,16 +1079,10 @@ class AskService:
                 prompt_truncation=view.truncation,
             )
 
-        ordered = (
-            bool(plan1.order_by)
-            or bool(plan2.order_by)
-            or plan1.intent_type == "date_series"
-            or plan2.intent_type == "date_series"
-        )
         if rows_agree(
             exec1.result.rows,
             exec2.result.rows,
-            ordered=ordered,
+            ordered=_compare_in_order(plan1, plan2),
             row_cap=self.settings.row_cap,
             columns=(exec1.result.columns, exec2.result.columns),
         ):
