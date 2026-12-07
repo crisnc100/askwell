@@ -15,6 +15,9 @@ export type NodeId = "limits" | "brief" | "model" | "reader" | "check" | "second
 interface Step {
   lane: Lane;
   node?: NodeId;
+  // Parts this step also used without being their own step, such as the queries an
+  // agreement check runs to compare two fills.
+  uses?: NodeId[];
   title: string;
   part?: { name: string; path: string };
   body: Child[];
@@ -27,6 +30,7 @@ interface Pass {
   fills: Json[];
   ok: boolean;
   disagreed: boolean;
+  clarified: boolean;
   stopped: string | null;
 }
 
@@ -83,6 +87,7 @@ function readPass(value: unknown): Pass {
     fills: fills.length > 1 ? fills : [],
     ok: record.ok === true,
     disagreed: record.disagreed === true,
+    clarified: record.clarified === true,
     stopped: text(record.stopped),
   };
 }
@@ -191,8 +196,16 @@ function passSteps(pass: Pass, answer: Answer, label: string, isSecond: boolean)
     const okFills = pass.fills.filter((fill) => fill.ok === true).length;
     const answered = isSecond ? pass.ok && answer.sql !== null : pass.ok;
     let body: Child[];
-    if (pass.disagreed) {
-      body = [verdict("fail", "Disagreed"), note("The two fills returned different rows, so this try does not answer.")];
+    let uses: NodeId[] | undefined;
+    // Two ways the fills can differ: the second try's check refuses, and the first try's
+    // asks which reading was meant. Either way code built and ran both queries.
+    if (pass.disagreed || pass.clarified) {
+      uses = ["sql", "run"];
+      body = [
+        verdict("fail", "Differed"),
+        note("Code built and ran both fills' queries, and their rows differed."),
+        note(pass.clarified ? "So it asks which reading you meant." : "So this try does not answer."),
+      ];
     } else if (okFills < pass.fills.length) {
       body = [
         verdict("fail", "Not both"),
@@ -205,7 +218,7 @@ function passSteps(pass: Pass, answer: Answer, label: string, isSecond: boolean)
     } else {
       body = [verdict("fail", "Not answered")];
     }
-    steps.push({ lane: "code", node: "second", title: `${label}Compares the two fills`, part: PART.agree, body });
+    steps.push({ lane: "code", node: "second", uses, title: `${label}Compares the two fills`, part: PART.agree, body });
   } else {
     steps.push(...attemptSteps(pass.attempts, label));
   }
@@ -379,8 +392,22 @@ export function flowSteps(answer: Answer, brief: Brief | null = null): Step[] {
         logLine(answer),
       ],
     });
+  } else if (answer.clarification?.options.length) {
+    steps.push({
+      lane: "code",
+      node: "answer",
+      title: "Asks which you meant",
+      part: PART.answer,
+      body: [
+        h("p", { class: "flow-result is-refused" }, h("span", { class: "flow-mark" }, "Which one?"), " ", answer.clarification.prompt),
+        h("ul", { class: "flow-facts" }, ...answer.clarification.options.map((option) => h("li", {}, option.description))),
+        note("Each reading comes with its own SQL and rows, and you pick."),
+        logLine(answer),
+      ],
+    });
   } else {
     const reason = answer.refusal ?? "the form did not pass the check";
+    const differed = second?.disagreed === true;
     steps.push({
       lane: "code",
       node: "answer",
@@ -388,7 +415,13 @@ export function flowSteps(answer: Answer, brief: Brief | null = null): Step[] {
       part: PART.answer,
       body: [
         h("p", { class: "flow-result is-refused" }, h("span", { class: "flow-mark" }, "Not answered"), " ", `${reason[0].toUpperCase()}${reason.slice(1)}.`),
-        note(reason === QUERY_FAILED ? "The form passed, but its query failed, so there are no rows to show." : "No SQL was built and no query ran. It said so instead of guessing."),
+        note(
+          reason === QUERY_FAILED
+            ? "The form passed, but its query failed, so there are no rows to show."
+            : differed
+              ? "The second try's two queries ran but their rows differed, so it did not answer. It said so instead of guessing."
+              : "No SQL was built and no query ran. It said so instead of guessing.",
+        ),
         logLine(answer),
       ],
     });
@@ -505,7 +538,10 @@ function stepItem(step: Step, index: number): HTMLElement {
       : null,
     ...step.body,
   );
-  const item = h("li", { class: "flow-step", attrs: { "data-lane": step.lane, "data-node": step.node ?? "" } });
+  const item = h("li", {
+    class: "flow-step",
+    attrs: { "data-lane": step.lane, "data-node": step.node ?? "", "data-uses": (step.uses ?? []).join(" ") },
+  });
   if (step.lane === "you") {
     append(item, card);
   } else if (step.lane === "code") {
@@ -555,7 +591,9 @@ export function mountFlow(root: HTMLElement, onClose: () => void): Flow {
     const live = shown < items.length ? items[shown - 1]?.dataset.node : undefined;
     const part = NODES.find((node) => node.id === live);
     now.textContent = part ? `Now: ${part.label}${part.ai ? " (AI)" : ""}` : "";
-    const done = new Set(items.slice(0, shown).map((item) => item.dataset.node));
+    const done = new Set(
+      items.slice(0, shown).flatMap((item) => [item.dataset.node, ...(item.dataset.uses ?? "").split(" ")]),
+    );
     for (const node of map.querySelectorAll<HTMLElement>(".flow-map-node")) {
       const id = node.dataset.node;
       const isLive = Boolean(live) && id === live;
@@ -666,7 +704,7 @@ export function mountFlow(root: HTMLElement, onClose: () => void): Flow {
       const steps = flowSteps(answer, brief ?? null);
       titles = steps.map((step) => `${laneName(step.lane)}: ${step.title}`);
       items = steps.map(stepItem);
-      const used = new Set(steps.flatMap((step) => (step.node ? [step.node] : [])));
+      const used = new Set(steps.flatMap((step) => [...(step.node ? [step.node] : []), ...(step.uses ?? [])]));
       clear(map);
       append(map, mapNodes(used));
       map.appendChild(mapTrack());

@@ -169,7 +169,40 @@ const DATED = {
   refusal: null,
 };
 
+const ISSUED = { ...UNPAID_ATTEMPT, intent: { intent_type: "summary", entity: "invoices", metrics: [{ agg: "count" }], date_range: { field: "issued_at", relative: "last_month" } } };
+const PAID = { ...UNPAID_ATTEMPT, intent: { intent_type: "summary", entity: "invoices", metrics: [{ agg: "count" }], date_range: { field: "paid_at", relative: "last_month" } } };
+
+// Shaped as service.py's two-fill first try returns rows that differ: no SQL of its own,
+// the two readings as options.
+const CLARIFIED = {
+  question: "How many invoices last month?",
+  intent: null,
+  validation: {
+    ok: true,
+    attempts: [ISSUED, PAID],
+    fills: [
+      { ok: true, attempts: [ISSUED] },
+      { ok: true, attempts: [PAID] },
+    ],
+    clarified: true,
+  },
+  sql: null,
+  params: null,
+  columns: [],
+  rows: [],
+  truncated: false,
+  refusal: null,
+  clarification: {
+    prompt: "Two readings gave different answers. Which did you mean?",
+    options: [
+      { description: "Invoices issued last month", intent: ISSUED.intent, validation: { ok: true, attempts: [] }, sql: "SELECT 1", params: null, columns: ["n"], rows: [[12]], truncated: false },
+      { description: "Invoices paid last month", intent: PAID.intent, validation: { ok: true, attempts: [] }, sql: "SELECT 1", params: null, columns: ["n"], rows: [[9]], truncated: false },
+    ],
+  },
+};
+
 const EXTRA: Record<string, unknown> = {
+  [CLARIFIED.question]: CLARIFIED,
   [UNREADABLE.question as string]: UNREADABLE,
   [DATED.question]: DATED,
   [SECOND_PASS.question]: SECOND_PASS,
@@ -418,11 +451,34 @@ test("a second try whose fills disagreed ends with the first try's reason", asyn
   await askAndOpen(page, DISAGREED.question);
   const steps = page.locator("#flow-steps > li");
   await expect(titles(page).last()).toHaveText(/Says it can't answer$/);
-  await expect(page.locator("#flow-steps")).toContainText("Disagreed");
-  await expect(page.locator("#flow-steps")).toContainText("The two fills returned different rows");
+  const compare = steps.filter({ hasText: "Compares the two fills" });
+  await expect(compare).toContainText("Differed");
+  await expect(compare).toContainText("Code built and ran both fills' queries, and their rows differed.");
+  await expect(compare).toContainText("So this try does not answer.");
+  await expect(compare).not.toContainText("Agreed");
   await expect(steps.last()).toContainText("Grew is not defined for customers.");
+  await expect(steps.last()).toContainText("The second try's two queries ran but their rows differed");
+  await expect(steps.last()).not.toContainText("No SQL was built");
   await expect(steps.last()).toHaveAttribute("data-lane", "code");
-  await expect(page.locator("#flow .flow-sql")).toHaveCount(0);
+  // The queries ran to be compared, so the map does not call them not reached.
+  for (const id of ["sql", "run"]) {
+    await expect(page.locator(`#flow-map .flow-map-node[data-node="${id}"]`)).not.toHaveClass(/is-unused/);
+    await expect(page.locator(`#flow-map .flow-map-node[data-node="${id}"]`)).toHaveClass(/is-done/);
+  }
+});
+
+test("first-try fills whose rows differ ask which reading was meant, never agreed", async ({ page }) => {
+  await demo(page);
+  await askAndOpen(page, CLARIFIED.question);
+  const steps = page.locator("#flow-steps > li");
+  const compare = steps.filter({ hasText: "Compares the two fills" });
+  await expect(compare).toContainText("Differed");
+  await expect(compare).toContainText("So it asks which reading you meant.");
+  await expect(compare).not.toContainText("Agreed");
+  await expect(titles(page).last()).toHaveText(/Asks which you meant$/);
+  await expect(steps.last()).toContainText("Which one?");
+  await expect(steps.last().locator(".flow-facts li")).toHaveText(["Invoices issued last month", "Invoices paid last month"]);
+  await expect(steps.last()).not.toContainText("No SQL was built");
 });
 
 test("each step names the part that did it and links to its source", async ({ page }) => {
