@@ -274,19 +274,23 @@ export function flowSteps(answer: Answer, brief: Brief | null = null): Step[] {
     part: PART.prompt,
     body: [
       note("The question, plus the names of the tables and columns it may use. No rows."),
+      // The answer does not say what this ask's brief held, so the counts are the
+      // published registry's, and say so.
       brief
         ? h(
             "p",
             { class: "flow-tally" },
+            "The demo's published registry: ",
             h("strong", {}, String(brief.tables)), " tables, ",
-            h("strong", {}, String(brief.columns)), " columns named",
-            brief.hidden.length ? `; ${plural(brief.hidden.length, "column", "columns")} never shown` : "",
+            h("strong", {}, String(brief.columns)), " columns",
+            brief.hidden.length ? `; ${brief.hidden.length} never shown` : "",
+            ".",
           )
         : null,
       more(
-        h("p", {}, "Each column also goes with its type, a short description and, for category columns, the allowed labels. The carbon copy above lists exactly what was named."),
-        truncation.length ? h("p", {}, "Shortened to fit: ", truncation.join("; ")) : null,
-        brief?.hidden.length ? h("p", {}, "Never shown: ", h("code", {}, brief.hidden.join(", "))) : null,
+        h("p", {}, "Each column also goes with its type, a short description and, for category columns, the allowed labels. The carbon copy above lists the published registry."),
+        truncation.length ? h("p", {}, "This ask's brief was shortened to fit: ", truncation.join("; ")) : null,
+        brief?.hidden.length ? h("p", {}, "Never shown, by the published registry: ", h("code", {}, brief.hidden.join(", "))) : null,
       ),
     ],
   });

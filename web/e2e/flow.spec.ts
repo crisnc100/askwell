@@ -243,7 +243,9 @@ test("every value in the replay is read from the answer", async ({ page }) => {
   await page.getByRole("button", { name: "See the flow in action" }).click();
   await page.getByRole("button", { name: "Show all" }).click();
   const steps = page.locator("#flow-steps > li");
-  await expect(steps.nth(2)).toContainText("8 tables, 51 columns named; 2 columns never shown");
+  // The answer carries no count of what this ask's brief held; the page's own registry
+  // gives one, labelled as the registry's.
+  await expect(steps.nth(2).locator(".flow-tally")).toHaveText("The demo's published registry: 8 tables, 51 columns; 2 never shown.");
   await expect(steps.nth(3).locator(".form-lines")).toContainText("status = unpaid");
   await expect(steps.nth(4)).toContainText("Fits");
   await expect(steps.nth(5)).toContainText("Passed");
