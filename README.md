@@ -391,9 +391,11 @@ apart.
 
 A top-N can cut through rows that tie on every ordering value, and the answer says so.
 `tied_at_cutoff` means the list's own `limit` cut a tie; `tied_within_group` means a
-`rank_within` group's cut did. Which tied rows are kept is fixed, not arbitrary: ties
-are broken by the group columns, by the key, or by every selected value when the table
-has no key, so Postgres and SQLite return the same rows. The pages show one note under
+`rank_within` group's cut did. Within a `rank_within` group, which tied rows are kept is
+fixed, not arbitrary: ties are broken by the group columns, by the key, or by every
+selected value when the table has no key, so Postgres and SQLite return the same rows. A
+plain top-N list on a table with no key has no such fallback, and its flag says when
+the cut fell inside a tie. The pages show one note under
 the table for each flag that is set.
 
 A link named with `@` must be one the registry shows the model: a link with a hidden
