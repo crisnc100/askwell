@@ -1,0 +1,12 @@
+{
+  "mode": "pr",
+  "purpose": "Demo PR 1: 'See the flow in action' on the Askwell front page, so a visitor sees what happens underneath an ask: the AI only fills a form, plain code checks it, builds the SQL and runs it, and rows never reach the AI. Visual first: a map of the system's parts with the active part lit, then one plain sentence per step.",
+  "mechanism": "web/src/flow.ts and flow.css: after an answer shows, a control opens an inline replay built only from the answer the API returned (intent attempts, validation, second pass, SQL, rows, trace_id). A map of the parts (limits, prompt builder, model, reply reader, validator, second try, SQL builder, read-only runner, answer and audit log) lights the part at work; parts this ask didn't use are dashed. Cards sit in two lanes (plain code, the AI) with one sentence each and 'More detail' folds; each names its part and links its source file on GitHub. Play, pause, next step, show all, replay and close; autoplay and next step scroll the new step into view, and any visitor scroll stops autoplay following; reduced motion shows every step at once. Disagreeing fills are shown as both queries ran and their rows differed. Resolved dates appear only when they belong unambiguously to the relative range. Counts of tables and columns are labelled as the demo's published registry. web/src/form-text.ts holds the form and SQL readers shared with the front page's slip. web/src/front.ts and web/index.html wire the control and section.",
+  "decisions": "A replay of the returned answer rather than live streaming: every step really happened and no server change was needed. Nothing is shown that the answer does not carry; missing data is omitted. Rejected: pasted code in the cards (source links instead).",
+  "readers": "README: people trying the demo or reading how Askwell works. Comments: the next maintainer of the front-page scripts.",
+  "base": "origin/main",
+  "docMap": [
+    {"behavior": "See the flow in action on the front page", "docs": ["README.md"]}
+  ],
+  "untouchable": ["builds/**", "PRODUCT.md", "DESIGN.md", "docs/build-log.md", "docs/adr/**", "evals/**"]
+}
