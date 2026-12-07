@@ -1056,6 +1056,10 @@ def _build_windowed(plan: QueryPlan, *, peek: bool, flag_ties: bool) -> Select[A
     visible = len(core.stmt.selected_columns)
     extra: list[ColumnElement[Any]] = []
     grouped = plan.intent_type != "row_list"
+    # A row list's defined order inside ties is its key; an entity with no key orders by
+    # every selected value instead, so the same rows in any stored order rank alike (rows
+    # equal on all of them show the same whichever is kept).
+    row_tiebreak = plan.tiebreak or plan.select
     key_names: dict[str, str] = {}
     for index, group in enumerate(plan.group_by):
         if group.key is not None:
@@ -1067,7 +1071,7 @@ def _build_windowed(plan: QueryPlan, *, peek: bool, flag_ties: bool) -> Select[A
         for index, item in enumerate(plan.order_by):
             assert item.field is not None
             extra.append(tables.value(item.field).label(f"{ORDER_PREFIX}{index}"))
-        extra += [tables.value(f).label(f"_wt{i}") for i, f in enumerate(plan.tiebreak)]
+        extra += [tables.value(f).label(f"_wt{i}") for i, f in enumerate(row_tiebreak)]
     rank = plan.rank
     limit_param: ColumnElement[Any] | None = None
     if rank is not None:
@@ -1080,7 +1084,7 @@ def _build_windowed(plan: QueryPlan, *, peek: bool, flag_ties: bool) -> Select[A
             partition = [tables.value(f) for f in rank.fields]
             extra += [p.label(f"_wp{i}") for i, p in enumerate(partition)]
             values = [tables.value(o.field) for o in rank.order_by if o.field is not None]
-            tiebreak = [tables.value(f).asc().nulls_last() for f in plan.tiebreak]
+            tiebreak = [tables.value(f).asc().nulls_last() for f in row_tiebreak]
         window_order = [
             (v.desc() if o.direction == "desc" else v.asc()).nulls_last()
             for v, o in zip(values, rank.order_by, strict=True)
@@ -1143,7 +1147,7 @@ def _build_windowed(plan: QueryPlan, *, peek: bool, flag_ties: bool) -> Select[A
     if grouped:
         order += group_order(list(plan.group_by))
     else:
-        order += [sub.c[f"_wt{i}"].asc().nulls_last() for i in range(len(plan.tiebreak))]
+        order += [sub.c[f"_wt{i}"].asc().nulls_last() for i in range(len(row_tiebreak))]
     stmt = stmt.order_by(*order)
     if peek and plan.limit is not None:
         stmt = stmt.limit(plan.limit + 1)

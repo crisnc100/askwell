@@ -39,6 +39,13 @@ STATEMENTS = [
     "(105, 4, 4, 'open', 70, 20, 2, '2026-03-01'), "
     "(106, 6, 4, 'done', 0, 0, 1, '2026-03-02'), "
     "(107, 6, 1, 'done', 0, 0, 1, '2026-03-03')",
+    # The same visits, with no key, stored in opposite orders.
+    "CREATE TABLE visits_a (site TEXT, visited DATE, note TEXT)",
+    "CREATE TABLE visits_b (site TEXT, visited DATE, note TEXT)",
+    "INSERT INTO visits_a VALUES ('s1', '2026-01-02', 'b'), ('s1', '2026-01-02', 'a'), "
+    "('s1', '2026-01-01', 'c'), ('s2', '2026-01-05', 'd')",
+    "INSERT INTO visits_b VALUES ('s2', '2026-01-05', 'd'), ('s1', '2026-01-01', 'c'), "
+    "('s1', '2026-01-02', 'a'), ('s1', '2026-01-02', 'b')",
 ]
 
 
@@ -75,6 +82,17 @@ def registry() -> Registry:
                 },
                 label="name",
             ),
+            **{
+                name: EntityDef(
+                    table=name,
+                    fields={
+                        "site": _text("site"),
+                        "visited": FieldDef(column="visited", type="date"),
+                        "note": _text("note"),
+                    },
+                )
+                for name in ("visits_a", "visits_b")
+            },
             "jobs": _entity(
                 "jobs",
                 {
@@ -657,3 +675,29 @@ def test_a_name_grouped_beside_its_key_still_keeps_two_things_apart(
         "rank_within": None,
     }
     assert _codes(registry, **every) == ["share_misuse"]
+
+
+def test_a_row_list_ranking_without_a_key_is_the_same_in_any_stored_order(
+    engine: Engine, registry: Registry
+) -> None:
+    """f2: with no key to order ties by, the selected values do; the latest visit of s1
+    is a tie between notes a and b, and a is kept whichever was stored first."""
+
+    def latest(entity: str) -> Execution:
+        return _run(
+            engine,
+            registry,
+            intent_type="row_list",
+            entity=entity,
+            select=["site", "note"],
+            rank_within={
+                "within": ["site"],
+                "order_by": [{"target": "visited", "direction": "desc"}],
+                "limit": 1,
+            },
+        )
+
+    first, second = latest("visits_a"), latest("visits_b")
+    assert first.result.rows == second.result.rows == [("s1", "a"), ("s2", "d")]
+    assert first.tied_at_cutoff
+    assert second.tied_at_cutoff
