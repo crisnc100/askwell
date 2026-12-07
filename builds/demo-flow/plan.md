@@ -21,3 +21,13 @@ Brand rule stays visible: the AI only fills a form; it never writes SQL and neve
 
 ## Out of scope
 Editing descriptions or adding fields; saving a visitor's choice on the server; live streaming of steps; changes to the accuracy work (accuracy-v04 branch).
+
+## Security review (Mythos, advisor-security.md, 2026-12-07) — adopted for PR 2
+- ID and link columns are locked: they switch off only with their table, and the panel shows them as "used by code to connect tables". The server rejects them in the hidden list.
+- A small pure function builds the reduced registry (not workspace.fields.apply): it clears categorical/allowed values/aliases on hidden fields, drops a table's label when the label field is hidden, and removes a hidden table with every relationship touching it.
+- Applied at one seam: an AskTarget with the reduced registry through the existing ask_target. The shared registry is never mutated; reduced registries are never cached.
+- AskRequest bounds the list (length, item length, slug pattern) and rejects duplicates, unknown names, locked fields and already-hidden fields with a 422 before any model call. Hiding only; nothing can be unhidden.
+- The applied hidden list goes in the audit row and is echoed in the response; the flow view shows the server's list.
+- A table that is on with every field hidden can still answer row counts; the panel says so.
+- Cut: server logic against recordings (replay keys miss on their own; the page's shipped recorded answer is cleared when a switch changes), a new registry endpoint (web/src/demo-schema.json already lists fields), new spend controls (existing per-address limit, per-ask budget and daily cap apply).
+- Tests: no bleed between visitors (a plain ask's system message is byte-identical after a hidden ask); each hidden non-key field is refused in every slot and absent from built SQL; each hidden table is absent from prompt and SQL.
