@@ -6,6 +6,7 @@ import schema from "./demo-schema.json";
 import recorded from "./recorded-answer.json";
 import { cellText, intentLines, isObject, list, readableSql } from "./form-text";
 import { mountFlow } from "./flow";
+import { mountSee } from "./see";
 import { tieNotes } from "./trace";
 
 // Workspace links handed out before the app moved to /try/ were "/#ws=<id>"; they keep
@@ -48,6 +49,42 @@ const flow = mountFlow($<HTMLElement>("flow"), () => {
   flowOpen.focus();
 });
 let shown: Answer | null = null;
+let shownRecorded = false;
+const stale = $<HTMLElement>("slip-stale");
+const seeOpen = $<HTMLButtonElement>("see-open");
+const see = mountSee(
+  $<HTMLElement>("see"),
+  $<HTMLElement>("see-summary"),
+  () => markStale(),
+  (toQuestion) => {
+    seeOpen.setAttribute("aria-expanded", "false");
+    (toQuestion ? input : seeOpen).focus();
+  },
+);
+
+const sameNames = (a: string[], b: string[]) => a.length === b.length && a.every((name, i) => name === b[i]);
+
+// An answer on the slip that was made with another choice of what the AI can see no
+// longer matches the panel; it is marked, not passed off as the answer to the new choice.
+function markStale(): void {
+  const differs = shown !== null && !sameNames(shown.hidden ?? [], see.hidden());
+  slip.dataset.stale = String(differs);
+  stale.hidden = !differs;
+  stale.textContent = !differs
+    ? ""
+    : shownRecorded
+      ? "This recorded answer was made with everything switched on. Ask to get an answer with your choice."
+      : "This answer was made with a different choice of what the AI can see. Ask again to use your new choice.";
+}
+
+seeOpen.addEventListener("click", () => {
+  if (see.isOpen) {
+    see.close();
+    return;
+  }
+  see.open();
+  seeOpen.setAttribute("aria-expanded", "true");
+});
 
 const STEP_MS = 340;
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -102,12 +139,12 @@ function columnCells(table: string, columns: string[]): HTMLElement {
   );
 }
 
-function tableBlock(table: (typeof schema)[number], named: Set<string>): HTMLElement {
+function tableBlock(table: (typeof schema)[number], named: Set<string>, off: Set<string>): HTMLElement {
   const block = h(
     "div",
     { class: "ctable", attrs: { "data-table": table.table } },
     h("p", { class: "ctable-name" }, table.table),
-    columnCells(table.table, table.shown),
+    columnCells(table.table, table.shown.filter((column) => !off.has(`${table.table}.${column}`))),
   );
   block.classList.toggle("is-used", named.has(`${table.table}.`));
   for (const li of block.querySelectorAll<HTMLElement>("[data-column]")) {
@@ -117,26 +154,28 @@ function tableBlock(table: (typeof schema)[number], named: Set<string>): HTMLEle
 }
 
 // The carbon opens on the tables the form named; every other table the AI was shown
-// folds into one line, and the hidden columns always stay in view.
-function drawCarbon(named: Set<string>, empty = "The form named no table."): void {
-  const used = schema.filter((t) => named.has(`${t.table}.`));
-  const rest = schema.filter((t) => !named.has(`${t.table}.`));
+// folds into one line, and the hidden columns always stay in view, with anything the
+// server says was switched off for this ask.
+function drawCarbon(named: Set<string>, empty = "The form named no table.", switchedOff: string[] = []): void {
+  const off = new Set(switchedOff);
+  const shownTables = schema.filter((t) => !off.has(t.table));
+  const used = shownTables.filter((t) => named.has(`${t.table}.`));
+  const rest = shownTables.filter((t) => !named.has(`${t.table}.`));
   clear(carbonTables);
   if (!used.length) carbonTables.appendChild(h("p", { class: "carbon-none" }, empty));
-  for (const table of used) carbonTables.appendChild(tableBlock(table, named));
+  for (const table of used) carbonTables.appendChild(tableBlock(table, named, off));
 
+  const hiddenCell = (name: string, word: string) =>
+    h("li", { class: "is-hidden" }, h("span", { class: "cname" }, name), h("span", { class: "cell" }, word));
   clear(carbonHidden);
   append(
     carbonHidden,
-    h("p", { class: "ctable-name" }, "Never shown"),
+    h("p", { class: "ctable-name" }, switchedOff.length ? "Not shown" : "Never shown"),
     h(
       "ul",
       { class: "cells", attrs: { "aria-label": "Hidden columns" } },
-      ...schema.flatMap((t) =>
-        t.hidden.map((column) =>
-          h("li", { class: "is-hidden" }, h("span", { class: "cname" }, `${t.table}.${column}`), h("span", { class: "cell" }, "hidden")),
-        ),
-      ),
+      ...schema.flatMap((t) => t.hidden.map((column) => hiddenCell(`${t.table}.${column}`, "hidden"))),
+      ...switchedOff.map((name) => hiddenCell(name, "switched off")),
     ),
   );
 
@@ -146,7 +185,7 @@ function drawCarbon(named: Set<string>, empty = "The form named no table."): voi
   append(
     carbonRest,
     h("summary", {}, `${others}: names only`),
-    h("div", { class: "tables" }, ...rest.map((table) => tableBlock(table, named))),
+    h("div", { class: "tables" }, ...rest.map((table) => tableBlock(table, named, off))),
   );
 }
 
@@ -222,7 +261,7 @@ function fill(answer: Answer): void {
   const count = answer.rows.length;
   const single = answered && count === 1 && answer.columns.length === 1 ? cellText(answer.rows[0][0]) : null;
   stampWith(answered, answered ? (single ?? `${count} ${count === 1 ? "row" : "rows"}`) : "Said so");
-  drawCarbon(namedColumns(answer.intent));
+  drawCarbon(namedColumns(answer.intent), undefined, answer.hidden ?? []);
   announce.textContent = answered
     ? `Answered and checked: ${count} ${count === 1 ? "row" : "rows"}. Rows sent to the AI: 0.`
     : `Not answered: ${answer.refusal ?? "the form failed the check"}.`;
@@ -257,6 +296,7 @@ function reset(): void {
   announce.textContent = "";
   error.hidden = true;
   shown = null;
+  markStale();
   flow.close();
   flowOpen.hidden = true;
   flowOpen.setAttribute("aria-expanded", "false");
@@ -285,12 +325,14 @@ function failure(err: unknown): string {
   return "Something went wrong. Try again in a minute.";
 }
 
-function show(answer: Answer): void {
+function show(answer: Answer, recordedAnswer = false): void {
   asked += 1;
   slipNo.value = String(asked).padStart(4, "0");
   fill(answer);
   slip.dataset.state = "answered";
   shown = answer;
+  shownRecorded = recordedAnswer;
+  markStale();
   flowOpen.hidden = false;
   reveal();
 }
@@ -312,7 +354,7 @@ async function ask(question: string): Promise<void> {
   reset();
   slip.dataset.state = "asking";
   try {
-    show(await demo.ask(question));
+    show(await demo.ask(question, see.hidden()));
   } catch (err) {
     slip.dataset.state = "idle";
     error.textContent = failure(err);
@@ -366,5 +408,5 @@ async function loadStarters(): Promise<void> {
 // The first starter's recorded answer ships with the page, so a visitor sees a whole
 // answered slip before asking anything, at no cost to the live-answer budget.
 input.value = recorded.question;
-show(recorded as unknown as Answer);
+show(recorded as unknown as Answer, true);
 void loadStarters();

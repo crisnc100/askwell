@@ -283,6 +283,8 @@ export function flowSteps(answer: Answer): Step[] {
       ),
     ],
   });
+  // Read from the server's echo, not the panel: it is what this ask's brief really left out.
+  const keptBack = list(answer.hidden).filter((name): name is string => typeof name === "string");
   const truncation = list((answer as unknown as Json).prompt_truncation).filter((line): line is string => typeof line === "string");
   steps.push({
     lane: "code",
@@ -291,6 +293,7 @@ export function flowSteps(answer: Answer): Step[] {
     part: PART.prompt,
     body: [
       note("The question, plus the names of the tables and columns it may use. No rows."),
+      keptBack.length ? note(`The AI was not shown: ${keptBack.join(", ")}. You switched them off; the server kept them out of this brief.`) : null,
       more(
         h("p", {}, "Each column also goes with its type, a short description and, for category columns, the allowed labels."),
         truncation.length ? h("p", {}, "This ask's brief was shortened to fit: ", truncation.join("; ")) : null,

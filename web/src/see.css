@@ -1,0 +1,367 @@
+/* What the AI can see: the demo's tables printed as carbon (what the AI is shown, in
+   indigo), with anything switched off struck through in red, as the carbon copy marks
+   hidden columns. */
+
+.see-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 18px;
+}
+.see-open {
+  padding: 8px 16px;
+  border: 2px solid var(--carbon);
+  border-radius: 0;
+  background: var(--carbon-paper);
+  color: var(--carbon);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 750;
+  font-stretch: 112%;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out);
+}
+.see-open:hover,
+.see-open[aria-expanded="true"] {
+  background: var(--carbon);
+  color: var(--carbon-paper);
+}
+.see-summary {
+  margin: 0;
+  color: var(--red);
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.see {
+  margin: 40px var(--gutter) 0;
+  border: var(--rule);
+  background: var(--carbon-paper);
+  color: var(--carbon);
+  scroll-margin-top: 16px;
+}
+.see-head {
+  padding: 20px 28px 18px;
+  border-bottom: 1px solid var(--carbon);
+}
+.see-head h2 {
+  margin: 0;
+  font-size: clamp(1.5rem, 1.2rem + 1vw, 2rem);
+  font-weight: 760;
+  font-stretch: 104%;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+}
+.see-head h2:focus {
+  outline: none;
+}
+.see-head h2:focus-visible {
+  outline: 3px solid var(--blue);
+}
+.see-lede {
+  max-width: 68ch;
+  margin: 8px 0 0;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+.see-key {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 8px 24px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+.see-key li {
+  display: grid;
+  grid-template-columns: 6rem 1fr;
+  align-items: start;
+  gap: 10px;
+}
+
+/* A field's cell: empty and dashed when shown, as on the carbon copy. */
+.see-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 16px;
+  padding: 0 4px;
+  border: 1px dashed var(--carbon-soft);
+  font-size: 0.625rem;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  line-height: 14px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.see-cell.is-off,
+.see-field.is-off .see-cell,
+.see-cell.is-never,
+.see-field.is-never .see-cell {
+  border-style: solid;
+  border-color: var(--red);
+  color: var(--red);
+}
+.see-cell.is-locked,
+.see-field.is-locked .see-cell {
+  border-style: solid;
+  border-color: var(--carbon);
+}
+.see-lock {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+}
+
+.see-tables {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 0 28px;
+  padding: 6px 28px 10px;
+}
+.see-table {
+  min-width: 0;
+  padding: 12px 0 14px;
+  border-bottom: 1px dashed var(--carbon);
+}
+.see-table-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+  padding-bottom: 6px;
+  border-bottom: 2px solid var(--carbon);
+}
+.see-table-head .ctable-name {
+  margin: 0;
+  font-size: 0.8125rem;
+}
+.see-table.is-off .see-table-head {
+  border-bottom-color: var(--red);
+}
+.see-table.is-off .ctable-name {
+  color: var(--red);
+  text-decoration: line-through;
+}
+
+/* The table switch: a square track and marker, indigo when on, red when off. */
+.see-table-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 2px 4px 8px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--carbon);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 750;
+  font-stretch: 112%;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.see-track {
+  position: relative;
+  width: 30px;
+  height: 16px;
+  border: 2px solid currentColor;
+}
+.see-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 8px;
+  height: 8px;
+  background: currentColor;
+  transition: transform 160ms var(--ease-out);
+}
+.see-table-switch[aria-checked="true"] .see-knob {
+  transform: translateX(14px);
+}
+.see-table-switch[aria-checked="false"] {
+  color: var(--red);
+}
+.see-state {
+  min-width: 2em;
+  text-align: left;
+}
+
+.see-fields {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.see-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.see-field:not(:has(button)) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+  padding: 0 6px;
+}
+.see-switch {
+  width: 100%;
+  min-height: 32px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 160ms var(--ease-out);
+}
+.see-switch:hover {
+  background: color-mix(in srgb, var(--carbon) 9%, var(--carbon-paper));
+}
+.see-field + .see-field {
+  border-top: 1px solid color-mix(in srgb, var(--carbon) 22%, var(--carbon-paper));
+}
+.see-field .cname {
+  overflow-wrap: anywhere;
+  font-size: 0.8125rem;
+}
+.see-field .see-cell {
+  flex: none;
+  min-width: 6rem;
+}
+.see-field.is-off .cname,
+.see-field.is-never .cname {
+  color: var(--red);
+  text-decoration: line-through;
+}
+.see-note {
+  margin: 8px 6px 0;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  line-height: 1.4;
+}
+.see-table.is-off .see-note {
+  color: var(--red);
+}
+
+.see-foot {
+  display: grid;
+  gap: 6px;
+  padding: 14px 28px 20px;
+  border-top: 2px solid var(--carbon);
+}
+.see-tally {
+  margin: 0;
+  font-weight: 750;
+  font-stretch: 104%;
+  font-variant-numeric: tabular-nums slashed-zero;
+}
+.see-where {
+  margin: 0;
+  font-size: 0.875rem;
+}
+.see-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-top: 8px;
+}
+.see-done,
+.see-reset,
+.see-close {
+  padding: 8px 16px;
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 750;
+  font-stretch: 112%;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out);
+}
+.see-done {
+  background: var(--ink);
+  color: var(--field);
+}
+.see-done:hover {
+  background: var(--field);
+  color: var(--ink);
+}
+.see-reset,
+.see-close {
+  background: transparent;
+  color: var(--ink);
+}
+.see-reset:hover,
+.see-close:hover {
+  background: var(--ink);
+  color: var(--field);
+}
+.see-reset:disabled {
+  border-color: var(--ink-soft);
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: default;
+  opacity: 0.6;
+}
+.see-close {
+  margin-left: auto;
+}
+
+/* The answer on the slip was made with a different choice than the panel now holds. */
+.slip-stale {
+  margin: 18px 0 0;
+  padding: 10px 14px;
+  border: 2px solid var(--red);
+  background: var(--field);
+  color: var(--red);
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+.slip[data-stale="true"] .steps {
+  opacity: 0.55;
+}
+
+@media (max-width: 860px) {
+  .see-head,
+  .see-foot {
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+  .see-tables {
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+}
+@media (max-width: 600px) {
+  .see-close {
+    margin-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .see-open,
+  .see-switch,
+  .see-knob,
+  .see-done,
+  .see-reset,
+  .see-close {
+    transition: none;
+  }
+}
