@@ -619,3 +619,41 @@ def test_a_hidden_key_still_keeps_two_groups_apart_without_being_returned(
         ("west", "Gale", 0, None),
     ]
     assert execution.tied_at_cutoff
+
+
+def test_a_name_grouped_beside_its_key_still_keeps_two_things_apart(
+    engine: Engine, registry: Registry
+) -> None:
+    """f1: with techs.id grouped on its own, a window within techs.name is still taken
+    per technician, so the two technicians named Ann stay two groups."""
+    intent = {
+        "intent_type": "grouped_summary",
+        "entity": "jobs",
+        "filters": DONE,
+        "group_by": [{"field": "techs.name"}, {"field": "techs.id"}, {"field": "customers.region"}],
+        "metrics": [
+            JOBS,
+            {"agg": "share", "of": "jobs", "within": ["techs.name"], "alias": "tech_part"},
+        ],
+        "rank_within": {
+            "within": ["techs.name"],
+            "order_by": [{"target": "jobs", "direction": "desc"}],
+            "limit": 1,
+        },
+    }
+    rows = _rounded(_rows(engine, registry, **intent))
+    # Ann (1): north 1, west 1; Ann (3): north 1, south 1; Bo: north 2; Cy: west 1.
+    assert rows == [
+        ("Ann", 1, "north", 1, 0.5),
+        ("Ann", 3, "north", 1, 0.5),
+        ("Bo", 2, "north", 2, 1.0),
+        ("Cy", 4, "west", 1, 1.0),
+    ]
+    by_id = {**intent, "rank_within": {**intent["rank_within"], "within": ["techs.id"]}}
+    assert sorted(_rows(engine, registry, **by_id)) == sorted(_rows(engine, registry, **intent))
+    every = {
+        **intent,
+        "group_by": [{"field": "techs.name"}, {"field": "techs.id"}],
+        "rank_within": None,
+    }
+    assert _codes(registry, **every) == ["share_misuse"]

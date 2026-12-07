@@ -1597,7 +1597,10 @@ class _Validator:
         loc: str,
         code: ErrorCode,
     ) -> tuple[str, ...] | None:
-        """The labels of the group_by fields `targets` names (by label or reference)."""
+        """The labels of the group_by fields `targets` names (by label or reference). A
+        name grouped beside its entity's key, which is then a group of its own, brings
+        that key's group along: a window over the name alone would merge two things
+        that share it."""
         labels: list[str] = []
         for index, target in enumerate(targets):
             match = [g for g in groups if target in (g.label, _ref(g.field))]
@@ -1608,6 +1611,15 @@ class _Validator:
                 self.fail(code, f"{loc}[{index}]", f"{target!r} is named twice")
                 return None
             labels.append(match[0].label)
+        for group in [g for g in groups if g.label in labels]:
+            if group.key is not None or group.grain is not None:
+                continue
+            key = self._label_key(group.field)
+            if key is None:
+                continue
+            for other in groups:
+                if other.grain is None and other.field.key == key.key and other.label not in labels:
+                    labels.append(other.label)
         return tuple(labels)
 
     def _rank_allowed(self) -> bool:
