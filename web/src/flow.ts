@@ -329,11 +329,13 @@ export function mountFlow(root: HTMLElement, onClose: () => void): Flow {
   const next = root.querySelector<HTMLButtonElement>("#flow-next") as HTMLButtonElement;
   const all = root.querySelector<HTMLButtonElement>("#flow-all") as HTMLButtonElement;
   const close = root.querySelector<HTMLButtonElement>("#flow-close") as HTMLButtonElement;
+  const controls = root.querySelector<HTMLElement>(".flow-controls") as HTMLElement;
 
   let items: HTMLElement[] = [];
   let titles: string[] = [];
   let shown = 0;
   let timer: number | null = null;
+  let following = true;
 
   const stopTimer = () => {
     if (timer !== null) window.clearTimeout(timer);
@@ -360,15 +362,42 @@ export function mountFlow(root: HTMLElement, onClose: () => void): Flow {
     if (speak && shown > 0) announce.textContent = `Step ${shown} of ${items.length}: ${titles[shown - 1]}`;
   }
 
+  // While playing, a step revealed below the fold is brought into view, clear of the
+  // sticky controls. A visitor who scrolls during play has chosen where to look, so
+  // following stops until they press Play again.
+  function follow(item: HTMLElement | undefined): void {
+    if (!item || !following || reducedMotion.matches) return;
+    const bar = controls.offsetHeight;
+    const rect = item.getBoundingClientRect();
+    if (rect.top >= bar && rect.bottom <= window.innerHeight) return;
+    root.style.setProperty("--flow-bar", `${bar}px`);
+    const fits = rect.height <= window.innerHeight - bar;
+    item.scrollIntoView({ behavior: "smooth", block: fits ? "nearest" : "start" });
+  }
+
+  const SCROLL_KEYS = new Set(["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", " "]);
+  const scrolledByVisitor = () => {
+    if (timer !== null) following = false;
+  };
+  window.addEventListener("wheel", scrolledByVisitor, { passive: true });
+  window.addEventListener("touchmove", scrolledByVisitor, { passive: true });
+  window.addEventListener("keydown", (event) => {
+    const target = event.target as HTMLElement | null;
+    if (target?.closest("button, input, textarea, select, a")) return;
+    if (SCROLL_KEYS.has(event.key)) scrolledByVisitor();
+  });
+
   function tick(): void {
     timer = null;
     reveal(shown + 1, true);
+    follow(items[shown - 1]);
     if (shown < items.length) timer = window.setTimeout(tick, STEP_MS);
     sync();
   }
 
   function startPlaying(): void {
     stopTimer();
+    following = true;
     if (shown >= items.length) reveal(0, false);
     timer = window.setTimeout(tick, shown === 0 ? 0 : STEP_MS);
     sync();

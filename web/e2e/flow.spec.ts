@@ -401,3 +401,40 @@ test("at 390 px the replay stacks into one lane and nothing scrolls sideways", a
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBe(0);
 });
+
+test("while playing, each new step is brought into view", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await demo(page);
+  await page.getByRole("button", { name: "See the flow in action" }).click();
+  await expect(visibleSteps(page)).toHaveCount(5, { timeout: 15_000 });
+  await expect(visibleSteps(page).last()).toBeInViewport({ timeout: 3_000 });
+});
+
+test("a visitor who scrolls during play is not pulled back", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await demo(page);
+  await page.getByRole("button", { name: "See the flow in action" }).click();
+  await expect(visibleSteps(page)).toHaveCount(2, { timeout: 5_000 });
+  // Let the page settle from following step 2 before the visitor scrolls.
+  await page.waitForTimeout(1_000);
+  await page.mouse.move(640, 400);
+  await page.mouse.wheel(0, -400);
+  // Back to the top of the page, as a visitor scrolling up to the slip would.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(visibleSteps(page)).toHaveCount(4, { timeout: 8_000 });
+  await page.waitForTimeout(800);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await expect(visibleSteps(page).last()).not.toBeInViewport();
+});
+
+test("with reduced motion a replay never scrolls the page", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await demo(page);
+  await page.getByRole("button", { name: "See the flow in action" }).click();
+  const before = await page.evaluate(() => window.scrollY);
+  await page.getByRole("button", { name: "Replay" }).click();
+  await expect(visibleSteps(page)).toHaveCount(5, { timeout: 15_000 });
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.scrollY)).toBe(before);
+});

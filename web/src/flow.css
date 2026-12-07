@@ -155,6 +155,10 @@
 .flow-step + .flow-step {
   border-top: 1px solid var(--ink);
 }
+.flow-step {
+  scroll-margin-top: calc(var(--flow-bar, 64px) + 8px);
+  scroll-margin-bottom: 16px;
+}
 .flow-step[hidden] {
   display: none;
 }
