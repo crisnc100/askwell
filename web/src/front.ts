@@ -5,6 +5,7 @@ import { append, clear, h } from "./dom";
 import schema from "./demo-schema.json";
 import recorded from "./recorded-answer.json";
 import { cellText, intentLines, isObject, list, readableSql } from "./form-text";
+import { mountFlow } from "./flow";
 import { tieNotes } from "./trace";
 
 // Workspace links handed out before the app moved to /try/ were "/#ws=<id>"; they keep
@@ -41,6 +42,12 @@ const carbonRest = $<HTMLDetailsElement>("carbon-rest");
 const moreButton = $<HTMLButtonElement>("more-starters-toggle");
 const moreStarters = $<HTMLElement>("more-starters");
 const steps = Array.from(document.querySelectorAll<HTMLElement>("#steps .step"));
+const flowOpen = $<HTMLButtonElement>("flow-open");
+const flow = mountFlow($<HTMLElement>("flow"), () => {
+  flowOpen.setAttribute("aria-expanded", "false");
+  flowOpen.focus();
+});
+let shown: Answer | null = null;
 
 const STEP_MS = 340;
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -249,6 +256,10 @@ function reset(): void {
   drawCarbon(new Set(), "Waiting for the form.");
   announce.textContent = "";
   error.hidden = true;
+  shown = null;
+  flow.close();
+  flowOpen.hidden = true;
+  flowOpen.setAttribute("aria-expanded", "false");
 }
 
 // The one orchestrated motion: the slip fills step by step, then the stamp comes down.
@@ -279,8 +290,21 @@ function show(answer: Answer): void {
   slipNo.value = String(asked).padStart(4, "0");
   fill(answer);
   slip.dataset.state = "answered";
+  shown = answer;
+  flowOpen.hidden = false;
   reveal();
 }
+
+flowOpen.addEventListener("click", () => {
+  if (!shown) return;
+  if (flow.isOpen) {
+    flow.close();
+    flowOpen.setAttribute("aria-expanded", "false");
+    return;
+  }
+  flow.open(shown, `No. ${slipNo.value}, “${shown.question}”`);
+  flowOpen.setAttribute("aria-expanded", "true");
+});
 
 async function ask(question: string): Promise<void> {
   if (!question || askButton.disabled) return;

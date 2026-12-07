@@ -1,0 +1,432 @@
+import "./flow.css";
+import type { Answer } from "./api";
+import { append, clear, h, type Child } from "./dom";
+import { cellText, intentLines, isObject, list, readableSql } from "./form-text";
+import { formulaLines, tieNotes } from "./trace";
+
+// The flow replays an answer the API already returned. Every value it shows is read from
+// that answer; nothing is asked again and nothing is filled in per question.
+
+type Json = Record<string, unknown>;
+type Lane = "you" | "ai" | "code" | "result";
+
+interface Step {
+  lane: Lane;
+  title: string;
+  part?: { name: string; path: string };
+  body: Child[];
+  // A code step can draw what the AI got at that moment: nothing.
+  aside?: Child;
+}
+
+interface Pass {
+  attempts: Json[];
+  fills: Json[];
+  ok: boolean;
+  disagreed: boolean;
+  stopped: string | null;
+}
+
+const SOURCE = "https://github.com/crisnc100/askwell/blob/main/";
+const QUERY_FAILED = "the query failed";
+const ROWS_SHOWN = 5;
+const STEP_MS = 2600;
+
+const PART = {
+  model: { name: "Model call", path: "askwell/llm/gateway.py" },
+  validator: { name: "Validator", path: "askwell/core/validate.py" },
+  second: { name: "Second try", path: "askwell/pipeline/service.py" },
+  agree: { name: "Agreement check", path: "askwell/pipeline/service.py" },
+  budget: { name: "Spending limit", path: "askwell/llm/budget.py" },
+  sql: { name: "SQL builder", path: "askwell/core/sqlbuild.py" },
+  executor: { name: "Read-only runner", path: "askwell/core/executor.py" },
+  answer: { name: "Answer", path: "askwell/pipeline/graph.py" },
+};
+
+function text(value: unknown): string | null {
+  return typeof value === "string" && value ? value : null;
+}
+
+function readPass(value: unknown): Pass {
+  const record = isObject(value) ? value : {};
+  const fills = list(record.fills).filter(isObject);
+  return {
+    attempts: list(record.attempts).filter(isObject),
+    fills: fills.length > 1 ? fills : [],
+    ok: record.ok === true,
+    disagreed: record.disagreed === true,
+    stopped: text(record.stopped),
+  };
+}
+
+// The API nests the passes two ways: an answer from the second try carries the first
+// try under `first_pass`; a second try that did not answer sits under `second_pass`.
+function passes(answer: Answer): { first: Pass; second: Pass | null } {
+  const validation: Json = isObject(answer.validation) ? (answer.validation as unknown as Json) : {};
+  if (isObject(validation.first_pass)) {
+    return { first: readPass(validation.first_pass), second: readPass(validation) };
+  }
+  return {
+    first: readPass(validation),
+    second: isObject(validation.second_pass) ? readPass(validation.second_pass) : null,
+  };
+}
+
+function issuesOf(attempt: Json): { code: string; message: string }[] {
+  return list(attempt.issues)
+    .filter(isObject)
+    .map((issue) => ({ code: text(issue.code) ?? "", message: text(issue.message) ?? "" }));
+}
+
+function formBlock(intent: unknown): Child[] {
+  const lines = intentLines(intent);
+  const formulas = formulaLines(intent);
+  return [
+    lines.length
+      ? h("dl", { class: "form-lines" }, ...lines.map(([label, value]) => h("div", {}, h("dt", {}, label), h("dd", {}, value))))
+      : null,
+    formulas.length ? h("p", { class: "flow-sub" }, "In words") : null,
+    formulas.length ? h("ul", { class: "flow-words" }, ...formulas.map((line) => h("li", {}, line))) : null,
+  ];
+}
+
+function note(...children: Child[]): HTMLElement {
+  return h("p", { class: "flow-note" }, ...children);
+}
+
+function verdict(kind: "pass" | "fail" | "stop", word: string, ...rest: Child[]): HTMLElement {
+  return h("p", { class: `flow-verdict is-${kind}` }, h("span", { class: "flow-mark" }, word), ...rest);
+}
+
+function attemptSteps(attempts: Json[], label: string): Step[] {
+  const steps: Step[] = [];
+  attempts.forEach((attempt, i) => {
+    const retry = i > 0;
+    const parseError = text(attempt.parse_error);
+    const intent = attempt.intent;
+    const unanswerable = isObject(intent) && intent.intent_type === "unanswerable";
+    steps.push({
+      lane: "ai",
+      title: retry ? `${label}Fills the form again` : `${label}Reads the question and fills the form`,
+      part: PART.model,
+      body: [
+        note(
+          retry
+            ? "Given its last form and the check's reasons. Still no rows."
+            : "Given the question and the names on the carbon copy. No rows.",
+        ),
+        parseError ? verdict("fail", "Unreadable", ` Its answer was not a form: ${parseError}`) : null,
+        ...(isObject(intent) ? formBlock(intent) : []),
+      ],
+    });
+    const issues = issuesOf(attempt);
+    const last = i === attempts.length - 1;
+    let body: Child[];
+    if (issues.length) {
+      body = [
+        verdict("fail", "Turned down"),
+        h("ul", { class: "flow-issues" }, ...issues.map((issue) => h("li", {}, issue.message, issue.code ? h("code", {}, issue.code) : null))),
+        note(last ? (retry ? "That was its one retry, so no query is built." : "No query is built from this form.") : "Sent back to the AI once, with these reasons."),
+      ];
+    } else if (parseError) {
+      body = [
+        verdict("fail", "Nothing to check"),
+        note(last ? (retry ? "That was its one retry, so no query is built." : "No query is built from this answer.") : "Sent back to the AI once, with the reason."),
+      ];
+    } else if (unanswerable) {
+      body = [verdict("stop", "Nothing to build"), note("The AI marked the question as one it can't answer safely.")];
+    } else if (intent === null || intent === undefined) {
+      body = [verdict("fail", "No form")];
+    } else {
+      body = [verdict("pass", "Passed"), note("Every table, column and value on the form is one this database may show.")];
+    }
+    steps.push({ lane: "code", title: `${label}Checks the form against the registry`, part: PART.validator, body });
+  });
+  return steps;
+}
+
+function passSteps(pass: Pass, answer: Answer, label: string, isSecond: boolean): Step[] {
+  const steps: Step[] = [];
+  if (pass.fills.length) {
+    pass.fills.forEach((fill, i) => {
+      steps.push(...attemptSteps(list(fill.attempts).filter(isObject), `${label}Fill ${i + 1}: `));
+    });
+    const okFills = pass.fills.filter((fill) => fill.ok === true).length;
+    const answered = isSecond ? pass.ok && answer.sql !== null : pass.ok;
+    let body: Child[];
+    if (pass.disagreed) {
+      body = [verdict("fail", "Disagreed"), note("The two fills returned different rows, so this try does not answer.")];
+    } else if (okFills < pass.fills.length) {
+      body = [
+        verdict("fail", "Not both"),
+        note(`${okFills} of ${pass.fills.length} fills passed the check. It answers only when both do.`),
+      ];
+    } else if (answer.refusal === QUERY_FAILED) {
+      body = [verdict("fail", "Query failed"), note("Both fills passed the check, but a query failed.")];
+    } else if (answered) {
+      body = [verdict("pass", "Agreed"), note(isSecond ? "Both fills returned the same rows." : "Both fills led to the same answer.")];
+    } else {
+      body = [verdict("fail", "Not answered")];
+    }
+    steps.push({ lane: "code", title: `${label}Compares the two fills`, part: PART.agree, body });
+  } else {
+    steps.push(...attemptSteps(pass.attempts, label));
+  }
+  if (pass.stopped) {
+    steps.push({ lane: "code", title: `${label}Stops`, part: PART.budget, body: [verdict("stop", "Stopped"), note(`${pass.stopped[0].toUpperCase()}${pass.stopped.slice(1)}.`)] });
+  }
+  return steps;
+}
+
+function rowsTable(answer: Answer): HTMLElement {
+  const shown = answer.rows.slice(0, ROWS_SHOWN);
+  const numeric = answer.columns.map((_, i) => shown.every((row) => row[i] === null || typeof row[i] === "number"));
+  return h(
+    "div",
+    { class: "rows-scroll", attrs: { tabindex: "0", role: "region", "aria-label": "Rows the query returned" } },
+    h(
+      "table",
+      { class: "answer-rows" },
+      h("thead", {}, h("tr", {}, ...answer.columns.map((c, i) => h("th", { class: numeric[i] ? "num" : "", attrs: { scope: "col" } }, c.replace("__", "."))))),
+      h("tbody", {}, ...shown.map((row) => h("tr", {}, ...row.map((v, i) => h("td", { class: numeric[i] ? "num" : "" }, cellText(v)))))),
+    ),
+  );
+}
+
+function plural(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+export function flowSteps(answer: Answer): Step[] {
+  const steps: Step[] = [{ lane: "you", title: "You ask", body: [h("p", { class: "flow-question" }, answer.question)] }];
+  const { first, second } = passes(answer);
+  steps.push(...passSteps(first, answer, "", false));
+  if (second) {
+    steps.push({
+      lane: "code",
+      title: "Tries once more, with the full form",
+      part: PART.second,
+      body: [
+        note("The first try ended without a form that passed, so code asks the AI once more with the full form, which covers more kinds of question."),
+        second.fills.length ? note("This time it asks for two fills side by side, and answers only when both return the same rows.") : null,
+      ],
+    });
+    steps.push(...passSteps(second, answer, "Second try. ", true));
+  }
+
+  const answered = answer.sql !== null && !answer.refusal;
+  if (answered) {
+    steps.push({
+      lane: "code",
+      title: "Builds the SQL from the form",
+      part: PART.sql,
+      body: [
+        h("pre", { class: "flow-sql" }, h("code", {}, readableSql(answer.sql as string, answer.params))),
+        note("Written by code from the checked form, shown with its values written in. The AI never writes SQL."),
+      ],
+    });
+    const count = answer.rows.length;
+    const more = count - Math.min(count, ROWS_SHOWN);
+    steps.push({
+      lane: "code",
+      title: "Runs the query, read-only",
+      part: PART.executor,
+      body: [
+        h("p", { class: "flow-count" }, plural(count, "row", "rows"), " came back."),
+        count ? rowsTable(answer) : null,
+        more > 0 ? note(`And ${plural(more, "more row", "more rows")}.`) : null,
+        answer.truncated ? note("Only the first rows are kept.") : null,
+      ],
+      aside: h(
+        "div",
+        { class: "flow-none" },
+        h("span", { class: "flow-none-cell", attrs: { "aria-hidden": "true" } }),
+        h("p", {}, "Rows sent to the AI: ", h("strong", {}, "0")),
+      ),
+    });
+    const single = count === 1 && answer.columns.length === 1 ? cellText(answer.rows[0][0]) : null;
+    steps.push({
+      lane: "result",
+      title: "Hands you the answer",
+      part: PART.answer,
+      body: [
+        h("p", { class: "flow-result" }, h("span", { class: "flow-mark" }, "Checked"), " ", single ?? plural(count, "row", "rows")),
+        note("With the form and the SQL beside it, so you can check how it was made."),
+        ...tieNotes(answer).map((line) => note(line)),
+      ],
+    });
+  } else {
+    const reason = answer.refusal ?? "the form did not pass the check";
+    steps.push({
+      lane: "result",
+      title: "Says it can't answer",
+      part: PART.answer,
+      body: [
+        h("p", { class: "flow-result is-refused" }, h("span", { class: "flow-mark" }, "Not answered"), " ", `${reason[0].toUpperCase()}${reason.slice(1)}.`),
+        note(reason === QUERY_FAILED ? "The form passed, but its query failed, so there are no rows to show." : "No SQL was built and no query ran. It said so instead of guessing."),
+      ],
+    });
+  }
+  return steps;
+}
+
+function laneName(lane: Lane): string {
+  return lane === "ai" ? "AI" : lane === "you" ? "You" : "Code";
+}
+
+function stepItem(step: Step, index: number): HTMLElement {
+  const card = h(
+    "div",
+    { class: `flow-card lane-${step.lane}` },
+    h(
+      "div",
+      { class: "flow-card-head" },
+      h("span", { class: "flow-num" }, String(index + 1)),
+      h("h3", { class: "flow-title" }, h("span", { class: "flow-who" }, laneName(step.lane)), step.title),
+    ),
+    step.part
+      ? h(
+          "p",
+          { class: "flow-part" },
+          `${step.part.name} · `,
+          h(
+            "a",
+            { attrs: { href: SOURCE + step.part.path, target: "_blank", rel: "noopener noreferrer" } },
+            step.part.path,
+            h("span", { class: "visually-hidden" }, " (source on GitHub, opens in a new tab)"),
+          ),
+        )
+      : null,
+    ...step.body,
+  );
+  const item = h("li", { class: "flow-step", attrs: { "data-lane": step.lane } });
+  if (step.lane === "you" || step.lane === "result") {
+    append(item, card);
+  } else if (step.lane === "code") {
+    append(item, card, h("div", { class: "flow-aside lane-ai" }, step.aside));
+  } else {
+    append(item, h("div", { class: "flow-aside lane-code" }), card);
+  }
+  return item;
+}
+
+export interface Flow {
+  open(answer: Answer, label: string): void;
+  close(): void;
+  readonly isOpen: boolean;
+}
+
+// The view lives in #flow (index.html). Opening it builds the steps from the answer and
+// plays them; with reduced motion every step is shown at once and nothing moves.
+export function mountFlow(root: HTMLElement, onClose: () => void): Flow {
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const heading = root.querySelector<HTMLElement>("#flow-title") as HTMLElement;
+  const of = root.querySelector<HTMLElement>("#flow-of") as HTMLElement;
+  const list = root.querySelector<HTMLOListElement>("#flow-steps") as HTMLOListElement;
+  const position = root.querySelector<HTMLOutputElement>("#flow-position") as HTMLOutputElement;
+  const announce = root.querySelector<HTMLElement>("#flow-announce") as HTMLElement;
+  const play = root.querySelector<HTMLButtonElement>("#flow-play") as HTMLButtonElement;
+  const next = root.querySelector<HTMLButtonElement>("#flow-next") as HTMLButtonElement;
+  const all = root.querySelector<HTMLButtonElement>("#flow-all") as HTMLButtonElement;
+  const close = root.querySelector<HTMLButtonElement>("#flow-close") as HTMLButtonElement;
+
+  let items: HTMLElement[] = [];
+  let titles: string[] = [];
+  let shown = 0;
+  let timer: number | null = null;
+
+  const stopTimer = () => {
+    if (timer !== null) window.clearTimeout(timer);
+    timer = null;
+  };
+
+  function sync(): void {
+    items.forEach((item, i) => {
+      item.hidden = i >= shown;
+      if (i === shown - 1 && shown < items.length) item.setAttribute("aria-current", "step");
+      else item.removeAttribute("aria-current");
+    });
+    root.dataset.done = String(shown >= items.length);
+    position.value = shown >= items.length ? `All ${items.length} steps` : `Step ${shown} of ${items.length}`;
+    const playing = timer !== null;
+    play.textContent = playing ? "Pause" : shown >= items.length ? "Replay" : "Play";
+    next.disabled = shown >= items.length;
+    all.disabled = shown >= items.length;
+  }
+
+  function reveal(count: number, speak: boolean): void {
+    shown = Math.min(count, items.length);
+    sync();
+    if (speak && shown > 0) announce.textContent = `Step ${shown} of ${items.length}: ${titles[shown - 1]}`;
+  }
+
+  function tick(): void {
+    timer = null;
+    reveal(shown + 1, true);
+    if (shown < items.length) timer = window.setTimeout(tick, STEP_MS);
+    sync();
+  }
+
+  function startPlaying(): void {
+    stopTimer();
+    if (shown >= items.length) reveal(0, false);
+    timer = window.setTimeout(tick, shown === 0 ? 0 : STEP_MS);
+    sync();
+  }
+
+  play.addEventListener("click", () => {
+    if (timer !== null) {
+      stopTimer();
+      sync();
+      announce.textContent = "Paused.";
+    } else {
+      startPlaying();
+    }
+  });
+  next.addEventListener("click", () => {
+    stopTimer();
+    reveal(shown + 1, true);
+  });
+  all.addEventListener("click", () => {
+    stopTimer();
+    reveal(items.length, false);
+    announce.textContent = `All ${items.length} steps shown.`;
+  });
+  close.addEventListener("click", () => {
+    flow.close();
+    onClose();
+  });
+
+  const flow: Flow = {
+    get isOpen() {
+      return !root.hidden;
+    },
+    open(answer: Answer, label: string) {
+      stopTimer();
+      const steps = flowSteps(answer);
+      titles = steps.map((step) => `${laneName(step.lane)}: ${step.title}`);
+      items = steps.map(stepItem);
+      clear(list);
+      append(list, ...items);
+      of.textContent = label;
+      root.hidden = false;
+      root.classList.toggle("is-still", reducedMotion.matches);
+      heading.focus({ preventScroll: true });
+      root.scrollIntoView({ behavior: reducedMotion.matches ? "auto" : "smooth", block: "start" });
+      if (reducedMotion.matches) {
+        reveal(items.length, false);
+      } else {
+        reveal(0, false);
+        startPlaying();
+      }
+    },
+    close() {
+      stopTimer();
+      root.hidden = true;
+      clear(list);
+      items = [];
+      announce.textContent = "";
+    },
+  };
+  return flow;
+}
