@@ -50,3 +50,10 @@ Live eval spend per gate is about $0.13 per trial on v0.3-as-seen. Expected tota
 ## Out of scope
 
 AI-written SQL of any kind; a structured-output schema change; changing `neq` semantics; outer grouping beyond what slot 3 needs; the demo model.
+
+## Checkpoint (Cristian, 2026-12-07; advisor-3.md)
+- Round one converted 7 of the 10 difficult questions it truly made expressible (3 of advisor-2's 13 turned out inexpressible). Round two is skipped: it would buy an estimated 2–3 questions with one wrong trial of headroom. Round two becomes v0.5 with its own sealed set.
+- Step 6 is instead one diagnostic PR: the eval records why the second pass did not answer (the model refused, a fill was invalid, the fills disagreed, or an error), then one v0.3 gate rerun. A pattern gets at most one general fix; then freeze.
+- Before the freeze: the Spider and CSV-upload per-database checks with `second_pass` on, and predictions written down.
+- If blind v0.4 lands above 5% wrong among answered, it is published as measured, with the misses named; no tuning on the sealed set.
+- Scoring stays strict: right values in a different layout (h3-058's one row of bucket columns) count as wrong, and the predictions name the case.

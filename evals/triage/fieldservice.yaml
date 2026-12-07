@@ -456,8 +456,9 @@ h3-058:
     v04-agree-on:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
-  note: 'Refused in 2 of 3 trials, wrong in 1 (refused in every trial before): it needs one row per computed
-    age bucket; the wrong trial put the buckets in columns of one row.'
+  note: 'v04-pr5b-on: answered in 3 of 3 trials through the second pass with the right counts and amounts for
+    all four age buckets, laid out as one row of bucket columns where the gold has one row per bucket; scored
+    wrong. One row per computed bucket is still out of reach.'
   tag: grammar_gap
 h3-060:
   runs:
