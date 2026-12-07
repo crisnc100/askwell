@@ -341,6 +341,7 @@ def test_top_n_within_each_group_keeps_the_first_rows_by_a_metric(
         ("west", 6, "Gale", 0),
     ]
     assert not execution.tied_at_cutoff
+    assert not execution.tied_within_group
     assert TIE_LABEL not in execution.result.columns
 
 
@@ -358,10 +359,11 @@ def test_top_n_within_a_group_says_when_the_next_row_ties(
         ("south", 4, "Dune", 200),
         ("west", 6, "Gale", 0),
     ]
-    assert execution.tied_at_cutoff
+    assert execution.tied_within_group
+    assert not execution.tied_at_cutoff
     two = _run(engine, registry, **_by_region_customer(REVENUE, filters=DONE, rank_within=_top(2)))
     assert [r[2] for r in two.result.rows] == ["Acme", "Bolt", "Dune", "Gale"]
-    assert not two.tied_at_cutoff
+    assert not two.tied_within_group
 
 
 def test_a_tie_in_a_group_cut_by_the_global_limit_is_not_reported(
@@ -377,6 +379,7 @@ def test_a_tie_in_a_group_cut_by_the_global_limit_is_not_reported(
     execution = _run(engine, registry, **intent)
     assert execution.result.rows == [("south", 4, "Dune", 200)]
     assert not execution.tied_at_cutoff
+    assert not execution.tied_within_group
 
 
 def test_top_n_within_groups_then_global_order_and_limit(
@@ -413,7 +416,7 @@ def test_top_n_by_a_keep_zero_total_and_by_a_calc(engine: Engine, registry: Regi
         ("south", 5, "Echo", 0),
         ("west", 6, "Gale", 2),
     ]
-    assert execution.tied_at_cutoff  # Bolt and Cora both have one job
+    assert execution.tied_within_group  # Bolt and Cora both have one job
     margin = _by_region_customer(
         REVENUE,
         {"agg": "sum", "field": "cost", "alias": "spent"},
@@ -448,7 +451,7 @@ def test_top_n_within_each_group_of_a_row_list(engine: Engine, registry: Registr
         ("Cy", 106, "2026-03-02"),
     ]
     # Ann (id 3) has two jobs on 2026-02-10; the lower job id is kept and the tie said.
-    assert execution.tied_at_cutoff
+    assert execution.tied_within_group
 
 
 def test_a_row_list_ranking_sorts_by_its_own_order_then_peeks_for_a_global_tie(
@@ -472,7 +475,8 @@ def test_a_row_list_ranking_sorts_by_its_own_order_then_peeks_for_a_global_tie(
     # amount, so the cut within west is a tie).
     assert execution.result.rows == [(106,)]
     assert execution.result.columns == ["id"]
-    assert execution.tied_at_cutoff
+    assert execution.tied_within_group
+    assert not execution.tied_at_cutoff
 
 
 def test_a_ranking_alone_builds_without_its_tie_column(registry: Registry) -> None:
@@ -594,7 +598,7 @@ def test_a_grouped_ranking_can_order_by_another_group(engine: Engine, registry: 
         ("south", "2026-03-01", 1),
         ("west", "2026-03-01", 2),
     ]
-    assert not execution.tied_at_cutoff
+    assert not execution.tied_within_group
 
 
 def test_a_row_list_ranking_by_a_computed_value_with_a_plain_limit(
@@ -636,7 +640,7 @@ def test_a_hidden_key_still_keeps_two_groups_apart_without_being_returned(
         ("south", "Dune", 200, 1.0),
         ("west", "Gale", 0, None),
     ]
-    assert execution.tied_at_cutoff
+    assert execution.tied_within_group
 
 
 def test_a_name_grouped_beside_its_key_still_keeps_two_things_apart(
@@ -699,8 +703,8 @@ def test_a_row_list_ranking_without_a_key_is_the_same_in_any_stored_order(
 
     first, second = latest("visits_a"), latest("visits_b")
     assert first.result.rows == second.result.rows == [("s1", "a"), ("s2", "d")]
-    assert first.tied_at_cutoff
-    assert second.tied_at_cutoff
+    assert first.tied_within_group
+    assert second.tied_within_group
 
 
 def test_a_ranking_over_two_fields_with_one_label_builds_and_runs(

@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { formulaLines, tieNote } from "../src/trace";
+import { formulaLines } from "../src/trace";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE = JSON.parse(fs.readFileSync(path.join(HERE, "fixtures", "demo-answers.json"), "utf-8")) as {
@@ -40,12 +40,6 @@ test("a ranking within groups says what it keeps and how ties are cut", () => {
   expect(formulaLines({ rank_within: { ...TOP_TWO, limit: "2" } })).toEqual([]);
 });
 
-test("the tie note speaks of groups only when the answer ranks within them", () => {
-  expect(tieNote({ rank_within: TOP_TWO })).toBe("In at least one group, more rows tie with the last one kept.");
-  expect(tieNote({ limit: 3 })).toBe("More rows tie with the last one shown.");
-  expect(tieNote(null)).toBe("More rows tie with the last one shown.");
-});
-
 async function ask(page: Page, answer: Record<string, unknown>): Promise<void> {
   await page.route("**/schemas/fieldservice/examples", (route) => route.fulfill({ json: FIXTURE.examples }));
   await page.route("**/ask", async (route) => {
@@ -71,7 +65,7 @@ test("the form lines describe a share and a ranking within groups in words", asy
       ],
       rank_within: TOP_TWO,
     },
-    tied_at_cutoff: true,
+    tied_within_group: true,
   });
   const lines = page.locator("#form-lines");
   await expect(lines).toContainText("hours ÷ its total within the same customers.region");
