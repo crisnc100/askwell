@@ -589,8 +589,8 @@ export function mountFlow(root: HTMLElement, onClose: () => void): Flow {
   // While playing, a step revealed below the fold is brought into view, clear of the
   // sticky controls. A visitor who scrolls during play has chosen where to look, so
   // following stops until they press Play again.
-  function follow(item: HTMLElement | undefined): void {
-    if (!item || !following || reducedMotion.matches) return;
+  function follow(item: HTMLElement | undefined, asked = false): void {
+    if (!item || (!following && !asked) || reducedMotion.matches) return;
     const bar = getComputedStyle(dock).position === "sticky" ? dock.offsetHeight : controls.offsetHeight;
     const rect = item.getBoundingClientRect();
     if (rect.top >= bar && rect.bottom <= window.innerHeight) return;
@@ -636,9 +636,12 @@ export function mountFlow(root: HTMLElement, onClose: () => void): Flow {
       startPlaying();
     }
   });
+  // Next step is the visitor asking for that step, so it is brought into view even if
+  // they scrolled away during play.
   next.addEventListener("click", () => {
     stopTimer();
     reveal(shown + 1, true);
+    follow(items[shown - 1], true);
   });
   all.addEventListener("click", () => {
     stopTimer();

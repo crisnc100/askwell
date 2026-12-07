@@ -625,3 +625,27 @@ test("on a tall wide screen the map stays in view while the steps play below", a
   await expect(visibleSteps(page).last()).toBeInViewport({ timeout: 3_000 });
   await expect(page.locator("#flow-now")).toBeHidden();
 });
+
+test("next step brings the step it shows into view", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await demo(page);
+  await page.getByRole("button", { name: "See the flow in action" }).click();
+  await page.getByRole("button", { name: "Pause" }).click();
+  for (let i = 0; i < 6; i++) await page.getByRole("button", { name: "Next step" }).click();
+  await expect(visibleSteps(page)).toHaveCount(7);
+  await expect(visibleSteps(page).last()).toBeInViewport({ timeout: 3_000 });
+});
+
+test("with reduced motion next step never scrolls the page", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await demo(page);
+  await page.getByRole("button", { name: "See the flow in action" }).click();
+  await page.getByRole("button", { name: "Replay" }).click();
+  await page.getByRole("button", { name: "Pause" }).click();
+  const before = await page.evaluate(() => window.scrollY);
+  for (let i = 0; i < 6; i++) await page.getByRole("button", { name: "Next step" }).click();
+  await expect(visibleSteps(page)).toHaveCount(7);
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.scrollY)).toBe(before);
+});
