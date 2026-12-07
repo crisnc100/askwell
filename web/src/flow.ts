@@ -657,10 +657,15 @@ export function mountFlow(root: HTMLElement, onClose: () => void): Flow {
   };
   window.addEventListener("wheel", scrolledByVisitor, { passive: true });
   window.addEventListener("touchmove", scrolledByVisitor, { passive: true });
+  // Scroll keys scroll the page from any focused element, buttons and links included,
+  // except where the key does that element's own job: Space presses a button or opens
+  // a fold, and fields keep their keys for editing.
   window.addEventListener("keydown", (event) => {
+    if (!SCROLL_KEYS.has(event.key)) return;
     const target = event.target as HTMLElement | null;
-    if (target?.closest("button, input, textarea, select, a")) return;
-    if (SCROLL_KEYS.has(event.key)) scrolledByVisitor();
+    if (target?.closest("input, textarea, select")) return;
+    if (event.key === " " && target?.closest("button, summary")) return;
+    scrolledByVisitor();
   });
 
   function tick(): void {

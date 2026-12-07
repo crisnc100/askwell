@@ -745,3 +745,29 @@ test("resolved dates are shown only when they can be tied to the relative range"
     await expect(page.locator("#flow-steps")).not.toContainText("Dates worked out by code");
   }
 });
+
+test("scrolling by keyboard from a replay button or a source link stops the following", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await demo(page);
+  await page.getByRole("button", { name: "See the flow in action" }).click();
+  await expect(visibleSteps(page)).toHaveCount(2, { timeout: 5_000 });
+  await page.waitForTimeout(1_000);
+  await page.getByRole("button", { name: "Pause" }).focus();
+  await page.keyboard.press("Home");
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  await expect(visibleSteps(page)).toHaveCount(4, { timeout: 8_000 });
+  await page.waitForTimeout(800);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+  await page.getByRole("button", { name: "Pause" }).click();
+  await page.getByRole("button", { name: "Show all" }).click();
+  await page.getByRole("button", { name: "Replay" }).click();
+  await expect(visibleSteps(page)).toHaveCount(2, { timeout: 5_000 });
+  await page.waitForTimeout(1_000);
+  await page.locator("#flow-steps .flow-part a").first().focus();
+  await page.keyboard.press("Home");
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  await expect(visibleSteps(page)).toHaveCount(4, { timeout: 8_000 });
+  await page.waitForTimeout(800);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
