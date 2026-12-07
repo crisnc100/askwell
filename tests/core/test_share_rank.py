@@ -554,3 +554,68 @@ def test_a_grouped_ranking_cannot_cross_a_one_to_many_link(registry: Registry) -
         },
     }
     assert "fan_out" in _codes(registry, **intent)
+
+
+def test_a_grouped_ranking_can_order_by_another_group(engine: Engine, registry: Registry) -> None:
+    """Each region's latest month with work, ranked by the month group itself."""
+    intent = {
+        "intent_type": "grouped_summary",
+        "entity": "jobs",
+        "group_by": [{"field": "customers.region"}, {"field": "done", "grain": "month"}],
+        "metrics": [JOBS],
+        "rank_within": {
+            "within": ["customers.region"],
+            "order_by": [{"target": "done_month", "direction": "desc"}],
+            "limit": 1,
+        },
+    }
+    execution = _run(engine, registry, **intent)
+    rows = [(region, str(month), n) for region, month, n in execution.result.rows]
+    assert rows == [
+        ("north", "2026-02-01", 2),
+        ("south", "2026-03-01", 1),
+        ("west", "2026-03-01", 2),
+    ]
+    assert not execution.tied_at_cutoff
+
+
+def test_a_row_list_ranking_by_a_computed_value_with_a_plain_limit(
+    engine: Engine, registry: Registry
+) -> None:
+    intent = {
+        "intent_type": "row_list",
+        "entity": "jobs",
+        "select": ["id", {"op": "subtract", "left": "amount", "right": "cost", "alias": "margin"}],
+        "rank_within": {
+            "within": ["customers.region"],
+            "order_by": [{"target": "margin", "direction": "desc"}],
+            "limit": 1,
+        },
+        "limit": 2,
+    }
+    rows = _rounded(_rows(engine, registry, **intent))
+    # Kept per region: 102 (north, 50), 104 (south, 150), 106 (west, 0); the first two
+    # in the defined order (region, then rank).
+    assert rows == [(102, 50.0), (104, 150.0)]
+    assert _codes(
+        registry,
+        **{**intent, "rank_within": {**intent["rank_within"], "within": ["customers.region"] * 2}},
+    ) == ["rank_misuse"]
+
+
+def test_a_hidden_key_still_keeps_two_groups_apart_without_being_returned(
+    engine: Engine, registry: Registry
+) -> None:
+    customers = registry.entities["customers"]
+    hidden_id = customers.fields["id"].model_copy(update={"hidden": True})
+    fields = {**customers.fields, "id": hidden_id}
+    entities = {**registry.entities, "customers": customers.model_copy(update={"fields": fields})}
+    hidden = registry.model_copy(update={"entities": entities})
+    intent = _by_region_customer(REVENUE, _share(), filters=DONE, rank_within=_top(1))
+    execution = _run(engine, hidden, **intent)
+    assert _rounded(execution.result.rows) == [
+        ("north", "Acme", 150, round(150 / 340, 4)),
+        ("south", "Dune", 200, 1.0),
+        ("west", "Gale", 0, None),
+    ]
+    assert execution.tied_at_cutoff
