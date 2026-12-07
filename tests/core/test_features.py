@@ -31,6 +31,8 @@ def test_every_feature_is_on_by_default() -> None:
         "metric_math",
         "computed3",
         "second_agree",
+        "share",
+        "rank_within",
     } == FEATURES
 
 

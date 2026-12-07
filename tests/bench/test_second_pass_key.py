@@ -21,10 +21,10 @@ def test_the_second_pass_is_in_the_checkpoint_key_only_when_on() -> None:
     on = DEFAULT | {"second_pass"}
     assert (
         second_pass_for(on)
-        == f"{SECOND_PROMPT_VERSION}:computed3,keep_zero,metric_math,second_agree"
+        == f"{SECOND_PROMPT_VERSION}:computed3,keep_zero,metric_math,rank_within,second_agree,share"
     )
     assert second_pass_for(on - {"keep_zero", "second_agree"}) == (
-        f"{SECOND_PROMPT_VERSION}:computed3,metric_math"
+        f"{SECOND_PROMPT_VERSION}:computed3,metric_math,rank_within,share"
     )
 
     base = Task("fieldservice", "m", 1, "ledgerline", ITEM, "p", "r")
