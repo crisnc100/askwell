@@ -1,5 +1,1 @@
-{
-  "f1": {"status": "fixed"}, "f2": {"status": "fixed"}, "f3": {"status": "fixed"}, "f4": {"status": "fixed"},
-  "x1": {"status": "deferred", "reason": "Fixed in edc91a7 (keyless tie-break text compared byte by byte: COLLATE BINARY on SQLite, \"C\" on Postgres); no later pass of this review reads a fix-check fix, so the slice at the tip reviews it.", "fix": "Binary collation on the keyless tie-break."},
-  "x2": {"status": "fixed"}, "x3": {"status": "fixed"}
-}
+{}
