@@ -205,6 +205,7 @@ function passSteps(pass: Pass, answer: Answer, label: string, isSecond: boolean)
         note(`${okFills} of ${pass.fills.length} fills passed the check. It answers only when both do.`),
       ];
     } else if (answer.refusal === QUERY_FAILED) {
+      uses = ["sql", "run"];
       body = [verdict("fail", "Query failed"), note("Both fills passed the check, but a query failed.")];
     } else if (answered) {
       body = [verdict("pass", "Agreed"), note(isSecond ? "Both fills returned the same rows." : "Both fills led to the same answer.")];
@@ -400,6 +401,8 @@ export function flowSteps(answer: Answer): Step[] {
     steps.push({
       lane: "code",
       node: "answer",
+      // A failed query was built and run before it failed.
+      uses: reason === QUERY_FAILED ? ["sql", "run"] : undefined,
       title: "Says it can't answer",
       part: PART.answer,
       body: [

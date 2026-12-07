@@ -227,7 +227,18 @@ const DATED_FILTER = {
   params: { param_1: "2026-11-01T00:00:00", param_2: "2026-12-01T00:00:00", param_3: "2026-01-01" },
 };
 
+const QUERY_FAILED_ANSWER = {
+  ...FIXTURE.answers["How many invoices are still unpaid?"],
+  question: "How many unpaid invoices, if the query fails?",
+  sql: null,
+  params: null,
+  columns: [],
+  rows: [],
+  refusal: "the query failed",
+};
+
 const EXTRA: Record<string, unknown> = {
+  [QUERY_FAILED_ANSWER.question as string]: QUERY_FAILED_ANSWER,
   [DATED_SERIES.question]: DATED_SERIES,
   [DATED_FILTER.question]: DATED_FILTER,
   [CLARIFIED.question]: CLARIFIED,
@@ -771,4 +782,16 @@ test("scrolling by keyboard from a replay button or a source link stops the foll
   await expect(visibleSteps(page)).toHaveCount(4, { timeout: 8_000 });
   await page.waitForTimeout(800);
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
+
+test("a query that failed marks the SQL builder and the runner as used", async ({ page }) => {
+  await demo(page);
+  await askAndOpen(page, QUERY_FAILED_ANSWER.question as string);
+  await expect(page.locator("#flow-steps > li").last()).toContainText("The form passed, but its query failed");
+  for (const id of ["sql", "run"]) {
+    const node = page.locator(`#flow-map .flow-map-node[data-node="${id}"]`);
+    await expect(node).not.toHaveClass(/is-unused/);
+    await expect(node).not.toContainText("not reached");
+    await expect(node).toHaveClass(/is-done/);
+  }
 });
