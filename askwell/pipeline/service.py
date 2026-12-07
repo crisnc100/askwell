@@ -11,6 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +23,7 @@ from askwell.config import Settings
 from askwell.core import intent_v4
 from askwell.core.audit import AuditEntry, AuditLog, params_hash
 from askwell.core.executor import ExecutionError, Executor, readonly_engine
+from askwell.core.features import SECOND_PASS_SLOTS
 from askwell.core.intent import Intent
 from askwell.core.registry import Registry, load_registry
 from askwell.core.validate import QueryPlan, ValidationResult, validate
@@ -463,15 +465,7 @@ class AskService:
         prompt_version = PROMPT_VERSION if trial == 1 else f"{PROMPT_VERSION}+trial{trial}"
         request_context = {"schema_id": schema_id, "question": question, **(context or {})}
 
-        def check(intent: Intent) -> ValidationResult:
-            return validate(
-                intent,
-                registry,
-                now=target.now,
-                allow_draft=target.allow_draft,
-                row_cap=self.settings.row_cap,
-                features=self.settings.features,
-            )
+        check = self._validator(target, second_pass=False)
 
         if "agree" in self.settings.features:
             return self._ask_agree(
@@ -515,7 +509,6 @@ class AskService:
             view,
             trial,
             request_context,
-            check,
             _validation(state),
             state.get("cost_usd", 0.0),
         )
@@ -568,6 +561,21 @@ class AskService:
             and not state.get("budget_stopped")
         )
 
+    def _validator(
+        self, target: AskTarget, *, second_pass: bool
+    ) -> Callable[[Intent], ValidationResult]:
+        features = self.settings.features
+        if not second_pass:
+            features = features - SECOND_PASS_SLOTS
+        return partial(
+            validate,
+            registry=target.registry,
+            now=target.now,
+            allow_draft=target.allow_draft,
+            row_cap=self.settings.row_cap,
+            features=features,
+        )
+
     def _second_pass(
         self,
         target: AskTarget,
@@ -578,7 +586,6 @@ class AskService:
         view: PromptView,
         trial: int,
         request_context: dict[str, Any],
-        check: Callable[[Intent], ValidationResult],
         first_validation: dict[str, Any],
         first_cost: float,
     ) -> tuple[AskResult | None, dict[str, Any], float]:
@@ -587,6 +594,7 @@ class AskService:
         failed), the second pass's validation, and the ask's whole spend. With
         `second_agree` it fills twice and answers only when both fills return the same
         rows."""
+        check = self._validator(target, second_pass=True)
         version = SECOND_PROMPT_VERSION if trial == 1 else f"{SECOND_PROMPT_VERSION}+trial{trial}"
 
         def interpret_fill(fill: int) -> Callable[[list[ChatMessage]], LLMResult[Intent]]:
@@ -912,7 +920,6 @@ class AskService:
                     view,
                     trial,
                     request_context,
-                    check,
                     validation,
                     total_cost,
                 )

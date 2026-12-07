@@ -15,7 +15,17 @@ from pydantic import BaseModel, ConfigDict, Field
 
 IntentType = Literal["summary", "grouped_summary", "row_list", "date_series", "unanswerable"]
 Aggregate = Literal[
-    "count", "count_distinct", "sum", "avg", "min", "max", "ratio", "median", "calc", "share"
+    "count",
+    "count_distinct",
+    "sum",
+    "avg",
+    "min",
+    "max",
+    "ratio",
+    "median",
+    "calc",
+    "share",
+    "percentile",
 ]
 CalcOp = Literal["add", "subtract", "multiply", "divide"]
 FilterOp = Literal[
@@ -131,7 +141,10 @@ class Metric(_Strict):
     A `share` (feature `share`) takes only `of` (the label of a count or sum metric of
     the same intent), `within` (group_by fields of a coarser group; empty for all rows),
     `as_percent` and `alias`: each row's value of `of` divided by its total over the
-    rows of the same coarser group."""
+    rows of the same coarser group.
+
+    A `percentile` takes a numeric field and a percentile between 0 and 100 exclusive.
+    """
 
     agg: Aggregate
     field: FieldExpr | None = None  # None only for count (count of rows) and ratio
@@ -147,6 +160,7 @@ class Metric(_Strict):
     right: str | None = None
     of: str | None = None
     within: list[str] | None = None
+    percentile: float | None = Field(default=None, strict=True, gt=0, lt=100)
 
 
 class Having(_Strict):
