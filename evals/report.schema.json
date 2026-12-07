@@ -298,6 +298,47 @@
           "title": "Schema",
           "type": "string"
         },
+        "second_pass_fills": {
+          "items": {
+            "enum": [
+              "valid",
+              "refused",
+              "invalid",
+              "stopped",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "title": "Second Pass Fills",
+          "type": "array"
+        },
+        "second_pass_issue_codes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Second Pass Issue Codes",
+          "type": "array"
+        },
+        "second_pass_reason": {
+          "anyOf": [
+            {
+              "enum": [
+                "model_refused",
+                "fill_invalid",
+                "fills_disagreed",
+                "query_failed",
+                "budget_stopped",
+                "unknown"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Second Pass Reason"
+        },
         "system": {
           "default": "ledgerline",
           "enum": [
@@ -556,6 +597,66 @@
       ],
       "title": "Row",
       "type": "object"
+    },
+    "SecondPassRow": {
+      "additionalProperties": false,
+      "description": "Asks that went to the second pass, and why those it did not answer were not.",
+      "properties": {
+        "answered": {
+          "minimum": 0,
+          "title": "Answered",
+          "type": "integer"
+        },
+        "gold": {
+          "title": "Gold",
+          "type": "string"
+        },
+        "model": {
+          "title": "Model",
+          "type": "string"
+        },
+        "not_answered": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "propertyNames": {
+            "enum": [
+              "model_refused",
+              "fill_invalid",
+              "fills_disagreed",
+              "query_failed",
+              "budget_stopped",
+              "unknown"
+            ]
+          },
+          "title": "Not Answered",
+          "type": "object"
+        },
+        "ran": {
+          "minimum": 0,
+          "title": "Ran",
+          "type": "integer"
+        },
+        "schema": {
+          "title": "Schema",
+          "type": "string"
+        },
+        "system": {
+          "title": "System",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "system",
+        "model",
+        "gold",
+        "ran",
+        "answered",
+        "not_answered"
+      ],
+      "title": "SecondPassRow",
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -652,6 +753,13 @@
     "run_id": {
       "title": "Run Id",
       "type": "string"
+    },
+    "second_pass": {
+      "items": {
+        "$ref": "#/$defs/SecondPassRow"
+      },
+      "title": "Second Pass",
+      "type": "array"
     },
     "simulation": {
       "anyOf": [
