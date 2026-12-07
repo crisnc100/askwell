@@ -8,7 +8,7 @@ period's first day as a DATE on every engine.
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import Any
 
@@ -46,12 +46,14 @@ from sqlalchemy.sql.functions import FunctionElement
 from sqlalchemy.sql.type_api import TypeEngine
 from sqlalchemy.types import NullType, TypeDecorator
 
-from askwell.core.registry import TEXT_NUMBER_PLACEHOLDERS
+from askwell.core.registry import NUMERIC_TYPES, TEMPORAL_TYPES, TEXT_NUMBER_PLACEHOLDERS
 from askwell.core.validate import (
     PERIOD_LABEL,
     JoinStep,
     PlanExists,
+    PlanGroup,
     PlanMetric,
+    PlanOrder,
     PlanRelated,
     PlanSeries,
     Predicate,
@@ -375,6 +377,9 @@ def _fields(plan: QueryPlan) -> list[ResolvedField]:
     out += [g.key for g in plan.group_by if g.key is not None]
     out += [o.field for o in plan.order_by if o.field is not None]
     out += plan.tiebreak
+    if plan.rank is not None:
+        out += plan.rank.fields
+        out += [o.field for o in plan.rank.order_by if o.field is not None]
     for series in plan.series:
         out.append(series.date_field)
         if series.metric.field is not None:
@@ -402,6 +407,8 @@ def _required_aliases(plan: QueryPlan) -> set[str]:
     used: list[ResolvedField] = list(plan.select)
     used += [m.field for m in plan.metrics if m.field is not None]
     used += [g.field for g in plan.group_by]
+    # A row list's ranking groups join like group_by fields; its order, like ORDER BY.
+    used += plan.rank.fields if plan.rank is not None else ()
     # ORDER BY is not listed: sorting by a field from an optional join must not turn it
     # into an inner join and drop the rows the OR kept (they sort with NULLs).
     for item in plan.where:
@@ -620,6 +627,33 @@ def _ratio(exprs: dict[str, ColumnElement[Any]], metric: PlanMetric) -> ColumnEl
     return numerator / func.nullif(exprs[metric.denominator or ""], literal_column("0"))
 
 
+def _group_parts(tables: _Tables, group: PlanGroup) -> list[ColumnElement[Any]]:
+    """What a group is grouped by: its key (beside a label), then its value."""
+    parts = [tables.value(group.key)] if group.key is not None else []
+    expr = tables.value(group.field)
+    parts.append(GRAINS[group.grain](expr) if group.grain is not None else expr)
+    return parts
+
+
+def _within(plan: QueryPlan, tables: _Tables, labels: tuple[str, ...]) -> list[ColumnElement[Any]]:
+    return [p for g in plan.group_by if g.label in labels for p in _group_parts(tables, g)]
+
+
+def _share(
+    plan: QueryPlan, tables: _Tables, exprs: dict[str, ColumnElement[Any]], metric: PlanMetric
+) -> ColumnElement[Any]:
+    """A group's metric over its total across the groups that share its `within` values
+    (all groups when there are none), in floating point; a total of 0 gives NULL. A
+    window over the grouped rows, so the total never multiplies or drops a row."""
+    part = exprs[metric.of or ""]
+    value = cast(part, Float)
+    if metric.as_percent:
+        value = value * literal_column("100")
+    partition = _within(plan, tables, metric.within) or None
+    total = cast(func.sum(part).over(partition_by=partition), Float)
+    return value / func.nullif(total, literal_column("0"), type_=Float)
+
+
 def _threshold(value: float) -> ColumnElement[Any]:
     """A HAVING threshold, bound as NUMERIC whatever the aggregate's type: binding it
     with count()'s INTEGER type would cast 1.5 to 2 on Postgres."""
@@ -815,14 +849,19 @@ def values_tie(a: Any, b: Any) -> bool:
     return bool(a == b)
 
 
-def build(plan: QueryPlan, *, peek: bool = False) -> Select[Any]:
+def build(plan: QueryPlan, *, peek: bool = False, flag_ties: bool = False) -> Select[Any]:
     """`peek` fetches one row past the limit, and adds a column for each row-list
     ORDER BY field that is not selected, so the caller can tell whether the next row
-    ties with the last one. The caller drops both (`peeks`, `tie_labels`)."""
+    ties with the last one. The caller drops both (`peeks`, `tie_labels`).
+
+    `flag_ties`, for a plan with a ranking, adds the `TIE_LABEL` column: 1 on a group's
+    last kept row when the group's next row ties with it. The caller drops it too."""
     if plan.intent_type == "date_series":
         return _build_series(plan)
     if plan.per is not None:
         return _build_per(plan)
+    if plan.rank is not None or any(m.agg == "share" for m in plan.metrics):
+        return _build_windowed(plan, peek=peek, flag_ties=flag_ties)
     return _build_rows(plan, peek=peek)
 
 
@@ -866,7 +905,19 @@ def _per_cte_name(plan: QueryPlan) -> str:
     return name
 
 
-def _build_rows(plan: QueryPlan, *, peek: bool = False, per_stage: bool = False) -> Select[Any]:
+@dataclass(frozen=True)
+class _Core:
+    """A query's rows before HAVING, ORDER BY and LIMIT: its select, from, where and
+    group by, with each output expression by label."""
+
+    tables: _Tables
+    stmt: Select[Any]
+    labelled: dict[str, ColumnElement[Any]]
+    group_exprs: list[ColumnElement[Any]]
+    metric_exprs: dict[str, ColumnElement[Any]]
+
+
+def _core(plan: QueryPlan) -> _Core:
     tables = _Tables(plan)
     source = _source(plan, tables, _required_aliases(plan))
     base = tables.tables[plan.base_alias]
@@ -883,6 +934,7 @@ def _build_rows(plan: QueryPlan, *, peek: bool = False, per_stage: bool = False)
     labelled: dict[str, ColumnElement[Any]] = {}
     group_exprs: list[ColumnElement[Any]] = []
     columns: list[ColumnElement[Any]] = []
+    exprs: dict[str, ColumnElement[Any]] = {}
     if plan.intent_type == "row_list":
         columns = [tables.col(f).label(f.label) for f in plan.select]
     else:
@@ -903,7 +955,7 @@ def _build_rows(plan: QueryPlan, *, peek: bool = False, per_stage: bool = False)
         exprs = {
             m.label: _related_total(totals[m.label], m) if m.label in totals else _metric(tables, m)
             for m in plan.metrics
-            if m.agg not in {"median", "ratio", "calc"}
+            if m.agg not in {"median", "ratio", "calc", "share"}
         }
         exprs.update({m.label: _calc(exprs, m) for m in plan.metrics if m.agg == "calc"})
         for metric in plan.metrics:
@@ -912,6 +964,8 @@ def _build_rows(plan: QueryPlan, *, peek: bool = False, per_stage: bool = False)
                 expr = _median(source, tables.value(metric.field), conditions)
             elif metric.agg == "ratio":
                 expr = _ratio(exprs, metric)
+            elif metric.agg == "share":
+                expr = _share(plan, tables, exprs, metric)
             else:
                 expr = exprs[metric.label]
             columns.append(expr.label(metric.label))
@@ -922,6 +976,12 @@ def _build_rows(plan: QueryPlan, *, peek: bool = False, per_stage: bool = False)
         stmt = stmt.select_from(source).where(*conditions)
     if group_exprs:
         stmt = stmt.group_by(*group_exprs)
+    return _Core(tables, stmt, labelled, group_exprs, exprs)
+
+
+def _build_rows(plan: QueryPlan, *, peek: bool = False, per_stage: bool = False) -> Select[Any]:
+    core = _core(plan)
+    tables, stmt, labelled, group_exprs = core.tables, core.stmt, core.labelled, core.group_exprs
     if per_stage:
         stmt = stmt.where(*(expr.is_not(None) for expr in group_exprs))
         for group in plan.group_by:
@@ -955,6 +1015,137 @@ def _build_rows(plan: QueryPlan, *, peek: bool = False, per_stage: bool = False)
         for index, item in enumerate(plan.order_by):
             if item.field is not None and _hidden_order_index(plan, index):
                 stmt = stmt.add_columns(tables.value(item.field).label(f"{ORDER_PREFIX}{index}"))
+        stmt = stmt.limit(plan.limit + 1)
+    elif plan.limit is not None:
+        stmt = stmt.limit(plan.limit)
+    return stmt
+
+
+RANK_LABEL = "_rank"
+TIE_LABEL = "_tied_within"
+
+
+def _numeric_target(plan: QueryPlan, item: PlanOrder) -> bool:
+    """Whether a ranking's ordering value is a number, which ties within TIE_TOLERANCE."""
+    if item.field is not None:
+        return item.field.type in NUMERIC_TYPES
+    metric = next((m for m in plan.metrics if m.label == item.label), None)
+    if metric is not None:
+        temporal = metric.field is not None and metric.field.type in TEMPORAL_TYPES
+        return not (metric.agg in ("min", "max") and temporal)
+    group = next(g for g in plan.group_by if g.label == item.label)
+    return group.grain is None and group.field.type in NUMERIC_TYPES
+
+
+def _same(a: ColumnElement[Any], b: ColumnElement[Any], numeric: bool) -> ColumnElement[bool]:
+    """Whether two ordering values tie, as `values_tie` decides it in Python."""
+    if numeric:
+        close = func.abs(cast(a, Float) - cast(b, Float)) <= literal_column(f"{TIE_TOLERANCE:f}")
+    else:
+        close = a == b
+    return or_(and_(a.is_(None), b.is_(None)), close)
+
+
+def _build_windowed(plan: QueryPlan, *, peek: bool, flag_ties: bool) -> Select[Any]:
+    """Window columns (shares, a ranking) over the grouped or listed rows, then HAVING,
+    the ranking's cut, ORDER BY and LIMIT outside them: a window sees every row the
+    query selects, before any is filtered out. Columns the outer query needs but does
+    not return are carried under names that start with "_", which no label does."""
+    core = _core(plan)
+    tables, labelled = core.tables, core.labelled
+    visible = len(core.stmt.selected_columns)
+    extra: list[ColumnElement[Any]] = []
+    grouped = plan.intent_type != "row_list"
+    key_names: dict[str, str] = {}
+    for index, group in enumerate(plan.group_by):
+        if group.key is not None:
+            name = group.key.label if group.key_shown else f"_wk{index}"
+            key_names[group.label] = name
+            if not group.key_shown:
+                extra.append(tables.value(group.key).label(name))
+    if not grouped:
+        for index, item in enumerate(plan.order_by):
+            assert item.field is not None
+            extra.append(tables.value(item.field).label(f"{ORDER_PREFIX}{index}"))
+        extra += [tables.value(f).label(f"_wt{i}") for i, f in enumerate(plan.tiebreak)]
+    rank = plan.rank
+    limit_param: ColumnElement[Any] | None = None
+    if rank is not None:
+        limit_param = bindparam(None, rank.limit, type_=BigInteger())
+        if grouped:
+            partition = _within(plan, tables, rank.within)
+            values = [labelled[o.label or ""] for o in rank.order_by]
+            tiebreak = [e.asc().nulls_last() for e in core.group_exprs]
+        else:
+            partition = [tables.value(f) for f in rank.fields]
+            extra += [p.label(f"_wp{i}") for i, p in enumerate(partition)]
+            values = [tables.value(o.field) for o in rank.order_by if o.field is not None]
+            tiebreak = [tables.value(f).asc().nulls_last() for f in plan.tiebreak]
+        window_order = [
+            (v.desc() if o.direction == "desc" else v.asc()).nulls_last()
+            for v, o in zip(values, rank.order_by, strict=True)
+        ] + tiebreak
+        row_number = func.row_number().over(partition_by=partition, order_by=window_order)
+        extra.append(row_number.label(RANK_LABEL))
+        if flag_ties:
+
+            def following(expr: ColumnElement[Any]) -> ColumnElement[Any]:
+                return func.lead(expr).over(partition_by=partition, order_by=window_order)
+
+            one: ColumnElement[Any] = literal_column("1", BigInteger())
+            same = [
+                _same(v, following(v), _numeric_target(plan, o))
+                for v, o in zip(values, rank.order_by, strict=True)
+            ]
+            tied = and_(row_number == limit_param, following(one).is_not(None), *same)
+            extra.append(
+                case((tied, one), else_=literal_column("0", BigInteger())).label(TIE_LABEL)
+            )
+
+    sub = core.stmt.add_columns(*extra).subquery("windowed")
+    shown = list(sub.c)[:visible]
+    columns: list[ColumnElement[Any]] = list(shown)
+    if peek and plan.limit is not None and not grouped:
+        columns += [
+            sub.c[f"{ORDER_PREFIX}{i}"]
+            for i in range(len(plan.order_by))
+            if _hidden_order_index(plan, i)
+        ]
+    if rank is not None and flag_ties:
+        columns.append(sub.c[TIE_LABEL])
+    stmt = select(*columns).select_from(sub)
+    if rank is not None:
+        assert limit_param is not None
+        stmt = stmt.where(sub.c[RANK_LABEL] <= limit_param)
+    if plan.having:
+        stmt = stmt.where(and_(*[_compare(sub.c[h.metric], h.op, h.values) for h in plan.having]))
+
+    def group_order(groups: list[PlanGroup]) -> list[ColumnElement[Any]]:
+        out: list[ColumnElement[Any]] = []
+        for group in groups:
+            if group.label in key_names:
+                out.append(sub.c[key_names[group.label]].asc().nulls_last())
+            out.append(sub.c[group.label].asc().nulls_last())
+        return out
+
+    order: list[ColumnElement[Any]] = []
+    for index, item in enumerate(plan.order_by):
+        expr = sub.c[item.label or ""] if grouped else sub.c[f"{ORDER_PREFIX}{index}"]
+        order.append((expr.desc() if item.direction == "desc" else expr.asc()).nulls_last())
+    # Then each ranking group together, its rows in rank order; then the same defined
+    # order inside ties as an unranked query.
+    if rank is not None:
+        if grouped:
+            order += group_order([g for g in plan.group_by if g.label in rank.within])
+        else:
+            order += [sub.c[f"_wp{i}"].asc().nulls_last() for i in range(len(rank.fields))]
+        order.append(sub.c[RANK_LABEL].asc())
+    if grouped:
+        order += group_order(list(plan.group_by))
+    else:
+        order += [sub.c[f"_wt{i}"].asc().nulls_last() for i in range(len(plan.tiebreak))]
+    stmt = stmt.order_by(*order)
+    if peek and plan.limit is not None:
         stmt = stmt.limit(plan.limit + 1)
     elif plan.limit is not None:
         stmt = stmt.limit(plan.limit)

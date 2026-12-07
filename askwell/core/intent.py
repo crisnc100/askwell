@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 IntentType = Literal["summary", "grouped_summary", "row_list", "date_series", "unanswerable"]
 Aggregate = Literal[
-    "count", "count_distinct", "sum", "avg", "min", "max", "ratio", "median", "calc"
+    "count", "count_distinct", "sum", "avg", "min", "max", "ratio", "median", "calc", "share"
 ]
 CalcOp = Literal["add", "subtract", "multiply", "divide"]
 FilterOp = Literal[
@@ -126,7 +126,12 @@ class Metric(_Strict):
     and its `field` and `where` are read from that entity.
 
     A `calc` (feature `metric_math`) takes only `op`, `left` and `right` (labels of two
-    other plain metrics of the same intent) and `alias`."""
+    other plain metrics of the same intent) and `alias`.
+
+    A `share` (feature `share`) takes only `of` (the label of a count or sum metric of
+    the same intent), `within` (group_by fields of a coarser group; empty for all rows),
+    `as_percent` and `alias`: each row's value of `of` divided by its total over the
+    rows of the same coarser group."""
 
     agg: Aggregate
     field: FieldExpr | None = None  # None only for count (count of rows) and ratio
@@ -140,6 +145,8 @@ class Metric(_Strict):
     op: CalcOp | None = None
     left: str | None = None
     right: str | None = None
+    of: str | None = None
+    within: list[str] | None = None
 
 
 class Having(_Strict):
@@ -186,6 +193,16 @@ class OrderBy(_Strict):
     direction: Literal["asc", "desc"] = "asc"
 
 
+class RankWithin(_Strict):
+    """Keeps the first `limit` rows of each group of `within` fields, in `order_by` order
+    (feature `rank_within`). In a grouped_summary, `within` names some of its group_by
+    fields and `order_by` its metrics or other groups; in a row_list, both name fields."""
+
+    within: list[str] = Field(min_length=1)
+    order_by: list[OrderBy] = Field(min_length=1)
+    limit: int
+
+
 class Intent(_Strict):
     intent_type: IntentType
     entity: str | None = None
@@ -202,4 +219,5 @@ class Intent(_Strict):
     grain: Grain | None = None  # date_series only
     series: list[Series] = Field(default_factory=list[Series])  # date_series only
     per: PerStage | None = None
+    rank_within: RankWithin | None = None
     unanswerable_reason: str | None = None
