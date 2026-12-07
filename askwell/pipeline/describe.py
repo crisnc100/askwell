@@ -22,6 +22,7 @@ from askwell.core.intent import (
     Metric,
     OrderBy,
     PerStage,
+    RankWithin,
     Scalar,
     Series,
 )
@@ -123,6 +124,12 @@ def _metric_text(metric: Metric, source: str) -> str:
         sign = _EXPR_SIGNS.get(metric.op or "", metric.op or "")
         base = f"{metric.left} {sign} {metric.right}"
         return f"{metric.alias}: {base}" if metric.alias else base
+    if metric.agg == "share":
+        within = " and ".join(metric.within or [])
+        total = f"its total within the same {within}" if within else "the total of all rows"
+        pct = " (%)" if metric.as_percent else ""
+        base = f"share: {metric.of} ÷ {total}{pct}"
+        return f"{metric.alias} ({base})" if metric.alias else base
     if metric.related is not None:
         word = _AGG_WORDS.get(metric.agg, metric.agg)
         target = metric.related
@@ -175,6 +182,12 @@ def _order_text(order: OrderBy) -> str:
     return f"{order.target} ({direction})"
 
 
+def _rank_text(rank: RankWithin) -> str:
+    within = " and ".join(rank.within)
+    order = ", ".join(_order_text(o) for o in rank.order_by)
+    return f"keeping the first {rank.limit} per {within} by {order}"
+
+
 def _series_text(item: Series) -> str:
     what = _metric_text(item.metric, "rows")
     prefix = f"{item.alias}: " if item.alias else ""
@@ -223,6 +236,8 @@ def describe_intent(intent: Intent) -> str:
         parts.append("grouped by " + ", ".join(_group_text(g) for g in intent.group_by))
     if intent.having:
         parts.append("keeping groups where " + " and ".join(_having_text(h) for h in intent.having))
+    if intent.rank_within is not None:
+        parts.append(_rank_text(intent.rank_within))
     if intent.order_by:
         parts.append("sorted by " + ", ".join(_order_text(o) for o in intent.order_by))
     if intent.limit is not None:

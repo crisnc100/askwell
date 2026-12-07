@@ -12,7 +12,7 @@ import {
   useWorkspace,
 } from "./api";
 import { append, clear, h, type Child } from "./dom";
-import { formulaLines } from "./trace";
+import { formulaLines, tieNote } from "./trace";
 
 type Step = "prepare" | "upload" | "check" | "confirm" | "ask";
 
@@ -696,7 +696,7 @@ function askPage(main: HTMLElement): void {
 
 function renderTable(
   where: HTMLElement,
-  data: Pick<Answer, "columns" | "rows" | "truncated" | "tied_at_cutoff">,
+  data: Pick<Answer, "columns" | "rows" | "truncated" | "tied_at_cutoff" | "intent">,
 ): void {
   const table = h(
     "table",
@@ -706,7 +706,7 @@ function renderTable(
   );
   append(where, table);
   if (data.truncated) append(where, h("p", { class: "muted" }, "Only the first rows are shown."));
-  if (data.tied_at_cutoff) append(where, h("p", { class: "muted tie-note" }, "More rows tie with the last one shown."));
+  if (data.tied_at_cutoff) append(where, h("p", { class: "muted tie-note" }, tieNote(data.intent)));
 }
 
 function renderTrace(
