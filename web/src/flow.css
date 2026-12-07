@@ -158,8 +158,7 @@
 .flow-step[hidden] {
   display: none;
 }
-.flow-step[data-lane="you"],
-.flow-step[data-lane="result"] {
+.flow-step[data-lane="you"] {
   grid-template-columns: minmax(0, 1fr);
   background-image: var(--security);
   background-size: 42px 14px;

@@ -8,7 +8,7 @@ import { formulaLines, tieNotes } from "./trace";
 // that answer; nothing is asked again and nothing is filled in per question.
 
 type Json = Record<string, unknown>;
-type Lane = "you" | "ai" | "code" | "result";
+type Lane = "you" | "ai" | "code";
 
 interface Step {
   lane: Lane;
@@ -246,7 +246,7 @@ export function flowSteps(answer: Answer): Step[] {
     });
     const single = count === 1 && answer.columns.length === 1 ? cellText(answer.rows[0][0]) : null;
     steps.push({
-      lane: "result",
+      lane: "code",
       title: "Hands you the answer",
       part: PART.answer,
       body: [
@@ -258,7 +258,7 @@ export function flowSteps(answer: Answer): Step[] {
   } else {
     const reason = answer.refusal ?? "the form did not pass the check";
     steps.push({
-      lane: "result",
+      lane: "code",
       title: "Says it can't answer",
       part: PART.answer,
       body: [
@@ -300,7 +300,7 @@ function stepItem(step: Step, index: number): HTMLElement {
     ...step.body,
   );
   const item = h("li", { class: "flow-step", attrs: { "data-lane": step.lane } });
-  if (step.lane === "you" || step.lane === "result") {
+  if (step.lane === "you") {
     append(item, card);
   } else if (step.lane === "code") {
     append(item, card, h("div", { class: "flow-aside lane-ai" }, step.aside));

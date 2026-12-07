@@ -196,6 +196,13 @@ test("every value in the replay is read from the answer", async ({ page }) => {
   await expect(steps.nth(4).locator(".answer-rows td")).toHaveText(["161"]);
   await expect(steps.nth(4).locator(".flow-none")).toContainText("Rows sent to the AI: 0");
   await expect(steps.nth(5)).toContainText("Checked 161");
+  // Only the question spans both lanes; the answer is code's, in code's lane.
+  await expect(steps.nth(0)).toHaveAttribute("data-lane", "you");
+  await expect(steps.nth(5)).toHaveAttribute("data-lane", "code");
+  await expect(steps.nth(5).locator(".flow-aside.lane-ai")).toHaveCount(1);
+  const answerBox = await steps.nth(5).locator(".flow-card").boundingBox();
+  const aiLane = await page.locator(".flow-lanes .lane-ai").boundingBox();
+  expect(answerBox!.x + answerBox!.width).toBeLessThanOrEqual(aiLane!.x + 1);
   // What the AI did sits in its own lane, printed as carbon; code's steps sit beside it.
   await expect(steps.nth(1).locator(".flow-card")).toHaveClass(/lane-ai/);
   await expect(steps.nth(3).locator(".flow-card")).toHaveClass(/lane-code/);
@@ -339,6 +346,7 @@ test("a second try whose fills disagreed ends with the first try's reason", asyn
   await expect(page.locator("#flow-steps")).toContainText("Disagreed");
   await expect(page.locator("#flow-steps")).toContainText("The two fills returned different rows");
   await expect(steps.last()).toContainText("Grew is not defined for customers.");
+  await expect(steps.last()).toHaveAttribute("data-lane", "code");
   await expect(page.locator("#flow .flow-sql")).toHaveCount(0);
 });
 
