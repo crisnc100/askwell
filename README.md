@@ -129,7 +129,7 @@ any other (the spike always uses OpenRouter).
 ## Your data
 
 [Try it](#try-it) walks through the five steps at `/try/`; `/` is the front page,
-with one recorded answer. Under any answer, "See the flow in action" replays what
+with one recorded answer. Under an answer there, "See the flow in action" replays what
 happened to that question step by step, read from the answer itself. A workspace link looks like
 `/try/#ws=<id>`; older `/#ws=<id>` links forward to it. To work on the pages, run
 `npm run dev` in `web/` beside the server on port 8000; it proxies `/api`, `/schemas`
