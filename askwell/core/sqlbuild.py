@@ -250,6 +250,30 @@ def _as_datetime_other(element: AsDatetime, compiler: SQLCompiler, **kw: Any) ->
     raise CompileError(f"datetime normalisation is not implemented for {compiler.dialect.name}")
 
 
+class BinaryText(FunctionElement[Any]):
+    """A text value compared byte by byte, whatever the column's own collation: two
+    different strings never tie, and they sort the same on SQLite and Postgres."""
+
+    type = String()
+    name = "binary_text"
+    inherit_cache = True
+
+
+@compiles(BinaryText, "sqlite")
+def _binary_text_sqlite(element: BinaryText, compiler: SQLCompiler, **kw: Any) -> str:
+    return f"({compiler.process(element.clauses, **kw)} COLLATE BINARY)"
+
+
+@compiles(BinaryText, "postgresql")
+def _binary_text_pg(element: BinaryText, compiler: SQLCompiler, **kw: Any) -> str:
+    return f'({compiler.process(element.clauses, **kw)} COLLATE "C")'
+
+
+@compiles(BinaryText)
+def _binary_text_other(element: BinaryText, compiler: SQLCompiler, **kw: Any) -> str:
+    raise CompileError(f"binary text comparison is not implemented for {compiler.dialect.name}")
+
+
 class DaysBetween(FunctionElement[Any]):
     """Days from the first operand to the second, with fractions, per dialect."""
 
@@ -1060,6 +1084,16 @@ def _build_windowed(plan: QueryPlan, *, peek: bool, flag_ties: bool) -> Select[A
     # every selected value instead, so the same rows in any stored order rank alike (rows
     # equal on all of them show the same whichever is kept).
     row_tiebreak = plan.tiebreak or plan.select
+
+    # Without a key, text that a case-blind collation calls equal would tie again, so
+    # those values are compared byte by byte (also outside the subquery, which may not
+    # keep a collation).
+    binary = [not plan.tiebreak and f.type == "text" and not f.text_number for f in row_tiebreak]
+
+    def tie_value(index: int) -> ColumnElement[Any]:
+        value = tables.value(row_tiebreak[index])
+        return BinaryText(value) if binary[index] else value
+
     key_names: dict[str, str] = {}
     for index, group in enumerate(plan.group_by):
         if group.key is not None:
@@ -1071,7 +1105,7 @@ def _build_windowed(plan: QueryPlan, *, peek: bool, flag_ties: bool) -> Select[A
         for index, item in enumerate(plan.order_by):
             assert item.field is not None
             extra.append(tables.value(item.field).label(f"{ORDER_PREFIX}{index}"))
-        extra += [tables.value(f).label(f"_wt{i}") for i, f in enumerate(row_tiebreak)]
+        extra += [tie_value(i).label(f"_wt{i}") for i in range(len(row_tiebreak))]
     rank = plan.rank
     limit_param: ColumnElement[Any] | None = None
     if rank is not None:
@@ -1084,7 +1118,7 @@ def _build_windowed(plan: QueryPlan, *, peek: bool, flag_ties: bool) -> Select[A
             partition = [tables.value(f) for f in rank.fields]
             extra += [p.label(f"_wp{i}") for i, p in enumerate(partition)]
             values = [tables.value(o.field) for o in rank.order_by if o.field is not None]
-            tiebreak = [tables.value(f).asc().nulls_last() for f in row_tiebreak]
+            tiebreak = [tie_value(i).asc().nulls_last() for i in range(len(row_tiebreak))]
         window_order = [
             (v.desc() if o.direction == "desc" else v.asc()).nulls_last()
             for v, o in zip(values, rank.order_by, strict=True)
@@ -1161,7 +1195,9 @@ def _build_windowed(plan: QueryPlan, *, peek: bool, flag_ties: bool) -> Select[A
     if grouped:
         order += group_order(list(plan.group_by))
     else:
-        order += [sub.c[f"_wt{i}"].asc().nulls_last() for i in range(len(row_tiebreak))]
+        for i in range(len(row_tiebreak)):
+            value: ColumnElement[Any] = sub.c[f"_wt{i}"]
+            order.append((BinaryText(value) if binary[i] else value).asc().nulls_last())
     stmt = stmt.order_by(*order)
     if peek and plan.limit is not None:
         stmt = stmt.limit(plan.limit + 1)

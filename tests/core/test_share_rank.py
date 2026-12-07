@@ -748,3 +748,55 @@ def test_the_answer_says_which_cut_fell_inside_a_tie(engine: Engine, registry: R
     )
     assert group_only.tied_at_cutoff is False
     assert group_only.tied_within_group is True
+
+
+@pytest.mark.parametrize("dialect", ["sqlite", "postgresql"])
+def test_a_keyless_ranking_compares_text_byte_by_byte(
+    dialect: str, request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    """x1: a case-blind column (SQLite's NOCASE) would call 'a' and 'A' equal and leave
+    the pick to the stored order; byte order keeps 'A' on both engines, either way."""
+    collate = " COLLATE NOCASE" if dialect == "sqlite" else ""
+    statements = [
+        f"CREATE TABLE {name} (site TEXT, visited DATE, note TEXT{collate})"
+        for name in ("cased_a", "cased_b")
+    ] + [
+        "INSERT INTO cased_a VALUES ('s1', '2026-01-02', 'a'), ('s1', '2026-01-02', 'A')",
+        "INSERT INTO cased_b VALUES ('s1', '2026-01-02', 'A'), ('s1', '2026-01-02', 'a')",
+    ]
+    fields = {
+        "site": _text("site"),
+        "visited": FieldDef(column="visited", type="date"),
+        "note": _text("note"),
+    }
+    registry = Registry(
+        schema_version=1,
+        draft=False,
+        entities={name: EntityDef(table=name, fields=fields) for name in ("cased_a", "cased_b")},
+        relationships=[],
+    )
+
+    def latest(engine: Engine, entity: str) -> Execution:
+        return _run(
+            engine,
+            registry,
+            intent_type="row_list",
+            entity=entity,
+            select=["site", "note"],
+            rank_within={
+                "within": ["site"],
+                "order_by": [{"target": "visited", "direction": "desc"}],
+                "limit": 1,
+            },
+        )
+
+    if dialect == "sqlite":
+        path = tmp_path_factory.mktemp("cased") / "cased.sqlite"
+        context = sqlite_db(path, statements)
+    else:
+        context = pg_db(request.getfixturevalue("pg_owner"), "askwell_test_cased", statements)
+    with context as engine:
+        for entity in ("cased_a", "cased_b"):
+            execution = latest(engine, entity)
+            assert execution.result.rows == [("s1", "A")]
+            assert execution.tied_within_group
