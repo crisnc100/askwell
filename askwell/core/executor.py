@@ -29,6 +29,7 @@ from sqlalchemy.sql import Executable, Select, TextClause
 from askwell.core.audit import AuditEntry, AuditSink, params_hash
 from askwell.core.sqlbuild import (
     ORDER_PREFIX,
+    TIE_LABEL,
     build,
     compile_sql,
     peeks,
@@ -69,6 +70,9 @@ class Execution:
     # A top-N whose next row ties with its last on every ORDER BY value: which rows
     # made the list is arbitrary, and the answer says so.
     tied_at_cutoff: bool = False
+    # The same within a ranking's groups: some group's next row ties with its last kept
+    # row.
+    tied_within_group: bool = False
 
 
 def readonly_engine(url: str) -> Engine:
@@ -203,7 +207,7 @@ class Executor:
     ) -> Execution:
         trace = trace_id or str(uuid.uuid4())
         peek = peeks(plan, self.row_cap)
-        stmt = build(plan, peek=peek)
+        stmt = build(plan, peek=peek, flag_ties=plan.rank is not None)
         sql, params = compile_sql(stmt, self.engine.dialect.name)
         entry = AuditEntry(
             trace_id=trace,
@@ -224,12 +228,14 @@ class Executor:
             if self.audit is not None:
                 self.audit.record(entry)
             raise
-        tied = False
+        tied = tied_within = False
         if peek:
             result, tied = _cut_peek(plan, result)
+        if plan.rank is not None:
+            result, tied_within = _cut_tie_flag(result)
         if self.audit is not None:
             self.audit.record(replace(entry, row_count=result.row_count, outcome="answered"))
-        return Execution(trace, sql, params, result, tied)
+        return Execution(trace, sql, params, result, tied, tied_within)
 
 
 def _cut_peek(plan: QueryPlan, result: QueryResult) -> tuple[QueryResult, bool]:
@@ -246,3 +252,13 @@ def _cut_peek(plan: QueryPlan, result: QueryResult) -> tuple[QueryResult, bool]:
     trimmed = [tuple(row[i] for i in keep) for row in rows[: plan.limit]]
     columns = [result.columns[i] for i in keep]
     return QueryResult(columns, trimmed, result.truncated), tied
+
+
+def _cut_tie_flag(result: QueryResult) -> tuple[QueryResult, bool]:
+    """The answer without the ranking's tie column, and whether any row shown is a
+    group's last kept row with a tie after it."""
+    index = result.columns.index(TIE_LABEL)
+    tied = any(row[index] for row in result.rows)
+    rows = [row[:index] + row[index + 1 :] for row in result.rows]
+    columns = result.columns[:index] + result.columns[index + 1 :]
+    return QueryResult(columns, rows, result.truncated), tied

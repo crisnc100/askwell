@@ -90,6 +90,33 @@ def test_rule_related_misuse(registry: Registry) -> None:
     ) == ["related_misuse"]
 
 
+def test_rule_share_misuse(registry: Registry) -> None:
+    assert codes(
+        registry,
+        intent_type="grouped_summary",
+        entity="customers",
+        group_by=[{"field": "region"}, {"field": "segment"}],
+        metrics=[
+            {"agg": "count", "distinct": True, "field": "name", "alias": "mean"},
+            {"agg": "share", "of": "mean", "within": ["region"]},
+        ],
+    ) == ["share_misuse"]
+
+
+def test_rule_rank_misuse(registry: Registry) -> None:
+    assert codes(
+        registry,
+        intent_type="summary",
+        entity="customers",
+        metrics=COUNT,
+        rank_within={
+            "within": ["region"],
+            "order_by": [{"target": "count", "direction": "desc"}],
+            "limit": 1,
+        },
+    ) == ["rank_misuse"]
+
+
 def test_rule_per_misuse(registry: Registry) -> None:
     assert codes(
         registry,

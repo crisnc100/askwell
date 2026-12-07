@@ -37,6 +37,10 @@ fs-021:
     rightly refused. The retry re-based on work orders but asked for a day grain on a text field.'
   tag: misread
 fs-022:
+  runs:
+    v04-pr4-seen-on:
+      tag: misread
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
   note: 'mistral-small (select-2026-11-11): Both intents had a placeholder reason and no group_by; the
     first also counted from parts, a fan-out. Grouping work_order_parts by part would answer it.'
   tag: misread
@@ -85,6 +89,9 @@ fs-033:
   tag: misread
 fs-034:
   runs:
+    v04-pr4-seen-on:
+      tag: misread
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-pass2-seen-off:
       tag: misread
       note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
@@ -110,6 +117,9 @@ fs-036:
   tag: misread
 fs-037:
   runs:
+    v04-pr4-seen-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-pass2-seen-off:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
@@ -150,6 +160,9 @@ fs-042:
   tag: grammar_gap
 fs-043:
   runs:
+    v04-pr4-seen-on:
+      tag: misread
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-pass2-seen-off:
       tag: misread
       note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
@@ -315,6 +328,9 @@ h3-037:
   tag: grammar_gap
 h3-038:
   runs:
+    v04-pr4-on:
+      tag: misread
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-pass2-on:
       tag: misread
       note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
@@ -344,6 +360,10 @@ h3-041:
       note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Before: wrong in every trial for the same name merge as h3-040. After: right.'
   tag: builder_bug
+h3-044:
+  note: 'v04-pr4-on (Claude Haiku 5.5, interpret-v4 first pass): wrong in 1 of 3 trials, which grouped and
+    broke ties by site id where the question asks for site names; right in the trials that used the name.'
+  tag: misread
 h3-045:
   runs:
     v04-pass2-on:
@@ -362,9 +382,17 @@ h3-045:
     the gold returns.'
   tag: misread
 h3-047:
+  runs:
+    v04-pr4-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
   note: 'Needs a duration between two dates. Before: refused in every trial. After: right with durations.'
   tag: grammar_gap
 h3-048:
+  runs:
+    v04-pr4-on:
+      tag: misread
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
   note: 'v04-agree-off and the PR 3 gate runs (Claude Haiku 5.5, interpret-v4 first pass): wrong when the
     model grouped by technician id alone, so the rows were (id, count) where the gold returns the technician''s
     name; right in the trials that grouped by name.'
@@ -395,6 +423,9 @@ h3-057:
   tag: misread
 h3-058:
   runs:
+    v04-pr4-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-pass2-on:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
@@ -412,6 +443,9 @@ h3-058:
   tag: grammar_gap
 h3-060:
   runs:
+    v04-pr4-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-pass2a-on:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
@@ -440,6 +474,9 @@ h3-063:
   tag: grammar_gap
 h3-065:
   runs:
+    v04-pr4-on:
+      tag: gold_issue
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-pass2-on:
       tag: gold_issue
       note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
@@ -464,6 +501,9 @@ h3-069:
   tag: grammar_gap
 h3-070:
   runs:
+    v04-pr4-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-pass2-on:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
@@ -481,6 +521,9 @@ h3-070:
   tag: grammar_gap
 h3-071:
   runs:
+    v04-pr4-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-pass2-on:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
@@ -498,6 +541,9 @@ h3-071:
   tag: grammar_gap
 h3-072:
   runs:
+    v04-pr4-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-pass2-on:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
@@ -515,6 +561,9 @@ h3-072:
   tag: grammar_gap
 h3-073:
   runs:
+    v04-pr4-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-pass2-on:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
@@ -532,6 +581,9 @@ h3-073:
   tag: grammar_gap
 h3-074:
   runs:
+    v04-pr4-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-pass2-on:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
@@ -560,6 +612,9 @@ h3-075:
   tag: grammar_gap
 h3-076:
   runs:
+    v04-pr4-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-pass2-on:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
@@ -594,6 +649,9 @@ h3-077:
   tag: grammar_gap
 h3-078:
   runs:
+    v04-pr4-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-pass2-on:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
@@ -611,6 +669,9 @@ h3-078:
   tag: grammar_gap
 h3-079:
   runs:
+    v04-pr4-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-pass2-on:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
@@ -628,6 +689,9 @@ h3-079:
   tag: grammar_gap
 h3-080:
   runs:
+    v04-pr4-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-pass2-on:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
@@ -645,6 +709,9 @@ h3-080:
   tag: grammar_gap
 h3-081:
   runs:
+    v04-pr4-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-pass2-on:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
@@ -662,6 +729,9 @@ h3-081:
   tag: grammar_gap
 h3-082:
   runs:
+    v04-pr4-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-pass2-on:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
@@ -679,6 +749,9 @@ h3-082:
   tag: grammar_gap
 h3-083:
   runs:
+    v04-pr4-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-pass2-on:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
@@ -696,6 +769,9 @@ h3-083:
   tag: grammar_gap
 h3-084:
   runs:
+    v04-pr4-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-pass2-on:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
@@ -713,6 +789,9 @@ h3-084:
   tag: grammar_gap
 h3-085:
   runs:
+    v04-pr4-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-pass2-on:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
@@ -730,6 +809,9 @@ h3-085:
   tag: grammar_gap
 h3-086:
   runs:
+    v04-pr4-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-pass2-on:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
@@ -747,6 +829,9 @@ h3-086:
   tag: grammar_gap
 h3-087:
   runs:
+    v04-pr4-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-pass2-on:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
@@ -764,6 +849,9 @@ h3-087:
   tag: grammar_gap
 h3-088:
   runs:
+    v04-pr4-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-pass2-on:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
@@ -781,6 +869,9 @@ h3-088:
   tag: grammar_gap
 h3-089:
   runs:
+    v04-pr4-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-pass2-on:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
@@ -798,6 +889,9 @@ h3-089:
   tag: grammar_gap
 h3-090:
   runs:
+    v04-pr4-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-pass2-on:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
@@ -815,6 +909,9 @@ h3-090:
   tag: grammar_gap
 h3-091:
   runs:
+    v04-pr4-on:
+      tag: misread
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-pass2-on:
       tag: misread
       note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
@@ -832,6 +929,9 @@ h3-091:
   tag: misread
 h3-092:
   runs:
+    v04-pr4-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-pass2-on:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
@@ -849,6 +949,9 @@ h3-092:
   tag: grammar_gap
 h3-093:
   runs:
+    v04-pr4-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-pass2-on:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
@@ -866,6 +969,9 @@ h3-093:
   tag: grammar_gap
 h3-094:
   runs:
+    v04-pr4-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-pass2-on:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
@@ -884,6 +990,9 @@ h3-094:
   tag: grammar_gap
 h3-095:
   runs:
+    v04-pr4-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-pass2-on:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
@@ -901,6 +1010,9 @@ h3-095:
   tag: grammar_gap
 h3-096:
   runs:
+    v04-pr4-on:
+      tag: grammar_gap
+      note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'
     v04-pass2-on:
       tag: grammar_gap
       note: 'Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.'

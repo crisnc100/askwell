@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from collections import Counter, deque
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from typing import Literal
 
@@ -31,6 +31,7 @@ from askwell.core.intent import (
     Intent,
     Metric,
     PerStage,
+    RankWithin,
     Scalar,
 )
 from askwell.core.registry import (
@@ -99,6 +100,8 @@ ErrorCode = Literal[
     "calc_shape",
     "calc_ref",
     "related_misuse",
+    "share_misuse",
+    "rank_misuse",
 ]
 
 _ALIAS = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
@@ -240,6 +243,10 @@ class PlanMetric:
     op: str | None = None
     left: str | None = None
     right: str | None = None
+    # share only: the label of the metric it divides, and the labels of the groups whose
+    # rows make up its total (none: all rows).
+    of: str | None = None
+    within: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -275,6 +282,18 @@ class PlanOrder:
 
 
 @dataclass(frozen=True)
+class PlanRank:
+    """The first `limit` rows of each group, in `order_by` order. A grouped_summary's
+    groups are the group labels `within`; a row list's are the values of `fields` (a
+    label's key first, so two things that share a name stay apart)."""
+
+    within: tuple[str, ...]
+    fields: tuple[ResolvedField, ...]
+    order_by: tuple[PlanOrder, ...]
+    limit: int
+
+
+@dataclass(frozen=True)
 class PlanSeries:
     label: str
     metric: PlanMetric
@@ -303,6 +322,7 @@ class QueryPlan:
     # that tie come back in one order on every engine.
     tiebreak: tuple[ResolvedField, ...] = ()
     per: PlanPer | None = None
+    rank: PlanRank | None = None
 
 
 @dataclass
@@ -795,6 +815,7 @@ class _Validator:
                 or intent.limit is not None
                 or intent.grain
                 or intent.series
+                or intent.rank_within is not None
             )
             if intent.unanswerable_reason is None:
                 self.fail("intent_shape", loc, "unanswerable needs an unanswerable_reason")
@@ -822,6 +843,8 @@ class _Validator:
             self.fail("intent_shape", "entity", f"{intent.intent_type} needs an entity")
         if intent.intent_type == "date_series":
             self.check_series_shape()
+            if intent.rank_within is not None and self._rank_allowed():
+                self.fail("rank_misuse", "rank_within", "date_series takes no rank_within")
             return intent.entity is not None
         if intent.grain is not None or intent.series:
             self.fail("series_shape", loc, "only date_series takes grain and series")
@@ -870,7 +893,7 @@ class _Validator:
         for index, series in enumerate(intent.series):
             metric = series.metric
             if (
-                metric.agg in ("ratio", "calc")
+                metric.agg in ("ratio", "calc", "share")
                 or metric.where
                 or metric.alias is not None
                 or metric.numerator is not None
@@ -880,6 +903,8 @@ class _Validator:
                 or metric.op is not None
                 or metric.left is not None
                 or metric.right is not None
+                or metric.of is not None
+                or metric.within is not None
             ):
                 self.fail(
                     "series_shape",
@@ -1309,11 +1334,13 @@ class _Validator:
             loc = f"series[{index}]"
             metric = series.metric
             if (
-                metric.agg in ("ratio", "calc")
+                metric.agg in ("ratio", "calc", "share")
                 or metric.related is not None
                 or metric.op is not None
                 or metric.left is not None
                 or metric.right is not None
+                or metric.of is not None
+                or metric.within is not None
                 or series.alias is None
             ):
                 continue  # series_shape already says why
@@ -1373,6 +1400,7 @@ class _Validator:
             per_field: str | None = None
             related: PlanRelated | None = None
             calc = metric.op is not None or metric.left is not None or metric.right is not None
+            share = metric.agg == "share" or metric.of is not None or metric.within is not None
             if per is not None:
                 if not self.check_outer_metric(metric, loc, per):
                     continue
@@ -1383,6 +1411,9 @@ class _Validator:
                 continue
             elif metric.agg == "calc" or calc:
                 if not self.check_calc_shape(metric, loc):
+                    continue
+            elif share:
+                if not self.check_share_shape(metric, loc, location):
                     continue
             elif metric.related is not None:
                 related = self.check_related(metric, loc, location)
@@ -1437,6 +1468,8 @@ class _Validator:
                     continue
             else:
                 name = rfield.name if rfield is not None else per_field
+                if share:
+                    name = metric.of
                 label = metric.agg if name is None else f"{metric.agg}_{name}"
                 suffix = 2
                 base_label = label
@@ -1463,6 +1496,8 @@ class _Validator:
                     metric.op,
                     metric.left,
                     metric.right,
+                    metric.of,
+                    tuple(metric.within or ()),
                 )
             )
         return self._check_ratio_refs(out, location)
@@ -1485,10 +1520,229 @@ class _Validator:
             or metric.op is None
             or metric.left is None
             or metric.right is None
+            or metric.of is not None
+            or metric.within is not None
         ):
             self.fail("calc_shape", loc, "a calc takes op, left, right and alias only")
             return False
         return True
+
+    def check_share_shape(self, metric: Metric, loc: str, location: str) -> bool:
+        """The form of a share; what it divides and within which groups are checked once
+        every metric and group is known (`_check_shares`)."""
+        if metric.agg != "share":
+            self.fail("share_misuse", loc, "of and within belong to agg share")
+            return False
+        if "share" not in self.features:
+            self.fail("feature_off", loc, "shares of a group's total are switched off")
+            return False
+        if location != "metrics" or self.intent.intent_type != "grouped_summary":
+            self.fail("share_misuse", loc, "a share is a metric of a grouped_summary, not per")
+            return False
+        if (
+            metric.field is not None
+            or metric.distinct
+            or metric.where
+            or metric.numerator is not None
+            or metric.denominator is not None
+            or metric.related is not None
+            or metric.of is None
+            or metric.within is None
+        ):
+            self.fail(
+                "share_misuse",
+                loc,
+                "a share takes of, within (empty for all rows), as_percent and alias only",
+            )
+            return False
+        return True
+
+    def _check_shares(self, metrics: list[PlanMetric], groups: list[PlanGroup]) -> list[PlanMetric]:
+        """A share divides a count or sum of the same groups by its total over coarser
+        groups: `within` names some of the group_by fields, never all of them (each share
+        would be 1). Its `within` becomes those groups' labels."""
+        by_label = {m.label: m for m in metrics}
+        out: list[PlanMetric] = []
+        for metric in metrics:
+            if metric.agg != "share":
+                out.append(metric)
+                continue
+            loc = f"metrics.{metric.label}"
+            part = by_label.get(metric.of or "")
+            if part is None or part.agg not in ("count", "sum") or part.distinct:
+                self.fail(
+                    "share_misuse",
+                    f"{loc}.of",
+                    f"{metric.of!r} is not a count or sum metric of this intent; a share "
+                    "divides a count or a sum (not distinct) by its total",
+                )
+                continue
+            within = self._group_labels_of(metric.within, groups, f"{loc}.within", "share_misuse")
+            if within is None:
+                continue
+            if len(within) == len(groups):
+                self.fail(
+                    "share_misuse",
+                    f"{loc}.within",
+                    "within must leave out at least one group_by field, or every share is 1",
+                )
+                continue
+            out.append(replace(metric, within=within))
+        return out
+
+    def _group_labels_of(
+        self,
+        targets: Sequence[str],
+        groups: list[PlanGroup],
+        loc: str,
+        code: ErrorCode,
+    ) -> tuple[str, ...] | None:
+        """The labels of the group_by fields `targets` names (by label or reference). A
+        name grouped beside its entity's key, which is then a group of its own, brings
+        that key's group along: a window over the name alone would merge two things
+        that share it."""
+        labels: list[str] = []
+        for index, target in enumerate(targets):
+            match = [g for g in groups if target in (g.label, _ref(g.field))]
+            if not match:
+                self.fail(code, f"{loc}[{index}]", f"{target!r} is not a group_by field")
+                return None
+            if match[0].label in labels:
+                self.fail(code, f"{loc}[{index}]", f"{target!r} is named twice")
+                return None
+            labels.append(match[0].label)
+        for group in [g for g in groups if g.label in labels]:
+            if group.key is not None or group.grain is not None:
+                continue
+            key = self._label_key(group.field)
+            if key is None:
+                continue
+            for other in groups:
+                if other.grain is None and other.field.key == key.key and other.label not in labels:
+                    labels.append(other.label)
+        return tuple(labels)
+
+    def _rank_allowed(self) -> bool:
+        if "rank_within" not in self.features:
+            self.fail("feature_off", "rank_within", "top rows within each group are switched off")
+            return False
+        return True
+
+    def check_rank(
+        self,
+        rank: RankWithin,
+        metrics: list[PlanMetric],
+        groups: list[PlanGroup],
+        select: list[ResolvedField],
+    ) -> PlanRank | None:
+        """The first `limit` rows of each group. Groups are ranked before `having` would
+        filter them, so the two together are refused rather than given one order."""
+        if not self._rank_allowed():
+            return None
+        loc = "rank_within"
+        kind = self.intent.intent_type
+        if kind not in ("grouped_summary", "row_list"):
+            self.fail("rank_misuse", loc, "rank_within needs a grouped_summary or a row_list")
+            return None
+        if self.intent.having:
+            self.fail(
+                "rank_misuse",
+                loc,
+                "rank_within and having cannot be combined: it is unclear which comes first",
+            )
+            return None
+        if not 0 < rank.limit <= self.row_cap:
+            self.fail("limit_out_of_range", f"{loc}.limit", f"limit must be 1..{self.row_cap}")
+            return None
+        if kind == "grouped_summary":
+            within = self._group_labels_of(rank.within, groups, f"{loc}.within", "rank_misuse")
+            if within is None:
+                return None
+            if len(within) == len(groups):
+                self.fail(
+                    "rank_misuse",
+                    f"{loc}.within",
+                    "within must leave out at least one group_by field, the one ranked",
+                )
+                return None
+            order = self._rank_group_order(rank, metrics, groups, within)
+            if order is None:
+                return None
+            return PlanRank(within, (), order, rank.limit)
+        fields = self._rank_fields(rank)
+        if fields is None:
+            return None
+        order = self._rank_row_order(rank, select)
+        if order is None:
+            return None
+        return PlanRank((), fields, order, rank.limit)
+
+    def _rank_group_order(
+        self,
+        rank: RankWithin,
+        metrics: list[PlanMetric],
+        groups: list[PlanGroup],
+        within: tuple[str, ...],
+    ) -> tuple[PlanOrder, ...] | None:
+        """A grouped ranking orders by a metric or by a group that is not one of `within`
+        (it would be the same value for the whole group). Not by a share: a share is a
+        window column of the same step as the ranking's own window, so the ranking cannot
+        read it."""
+        out: list[PlanOrder] = []
+        by_label = {m.label: m for m in metrics}
+        for index, order in enumerate(rank.order_by):
+            loc = f"rank_within.order_by[{index}]"
+            metric = by_label.get(order.target)
+            if metric is not None:
+                if metric.agg == "share":
+                    self.fail("rank_misuse", loc, f"rank by {metric.of!r}, the metric it shares")
+                    return None
+                out.append(PlanOrder(order.target, None, order.direction))
+                continue
+            match = [g for g in groups if order.target in (g.label, _ref(g.field))]
+            if not match or match[0].label in within:
+                self.fail(
+                    "invalid_order_by",
+                    loc,
+                    f"{order.target!r} is neither a metric alias nor a group_by field "
+                    "outside within",
+                )
+                return None
+            out.append(PlanOrder(match[0].label, None, order.direction))
+        return tuple(out)
+
+    def _rank_fields(self, rank: RankWithin) -> tuple[ResolvedField, ...] | None:
+        """A row list's groups: each field's value, and its entity's key beside a label."""
+        out: list[ResolvedField] = []
+        for index, ref in enumerate(rank.within):
+            loc = f"rank_within.within[{index}]"
+            resolved = self.resolve(ref, loc)
+            if resolved is None:
+                return None
+            rfield = resolved[0]
+            if any(f.key == rfield.key for f in out):
+                self.fail("rank_misuse", loc, f"{ref!r} is named twice")
+                return None
+            key = self._label_key(rfield)
+            if key is not None and all(f.key != key.key for f in out):
+                out.append(key)
+            out.append(rfield)
+        return tuple(out)
+
+    def _rank_row_order(
+        self, rank: RankWithin, select: list[ResolvedField]
+    ) -> tuple[PlanOrder, ...] | None:
+        computed = {f.label: f for f in select if f.expr is not None}
+        out: list[PlanOrder] = []
+        for index, order in enumerate(rank.order_by):
+            if order.target in computed:
+                out.append(PlanOrder(None, computed[order.target], order.direction))
+                continue
+            resolved = self.resolve(order.target, f"rank_within.order_by[{index}].target")
+            if resolved is None:
+                return None
+            out.append(PlanOrder(None, resolved[0], order.direction))
+        return tuple(out)
 
     def check_related(self, metric: Metric, loc: str, location: str) -> PlanRelated | None:
         """A count or sum of the related rows of each base row. The related rows are
@@ -1547,6 +1801,8 @@ class _Validator:
             or metric.op is not None
             or metric.left is not None
             or metric.right is not None
+            or metric.of is not None
+            or metric.within is not None
         ):
             self.fail("per_misuse", loc, "outer metrics take only agg, field and alias")
             return False
@@ -1575,7 +1831,7 @@ class _Validator:
     def _check_ratio_refs(self, metrics: list[PlanMetric], location: str) -> list[PlanMetric]:
         """Both parts must be other, non-ratio metrics of this intent, so a ratio is
         always one level deep and is computed over the same rows as its parts."""
-        plain = {m.label: m for m in metrics if m.agg != "ratio"}
+        plain = {m.label: m for m in metrics if m.agg not in ("ratio", "share")}
         out: list[PlanMetric] = []
         for metric in metrics:
             if metric.agg == "ratio":
@@ -1813,6 +2069,12 @@ class _Validator:
         groups = self.check_group_by(self.intent.group_by)
         per = self.check_per(self.intent.per) if self.intent.per is not None else None
         metrics = self.check_metrics(self.intent.metrics, _group_labels(groups), per=per)
+        metrics = self._check_shares(metrics, groups)
+        rank = (
+            self.check_rank(self.intent.rank_within, metrics, groups, select)
+            if self.intent.rank_within is not None
+            else None
+        )
         where = self.check_filters()
         where_dates = self.check_date_range(where)
         where = self._with_scopes([*where, *where_dates])
@@ -1837,6 +2099,7 @@ class _Validator:
             limit=limit,
             tiebreak=self._row_tiebreak(),
             per=per,
+            rank=rank,
         )
         return ValidationResult(plan=plan)
 

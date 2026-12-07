@@ -1,233 +1,46 @@
-{
- "rows": [
-  {
-   "behavior": "second pass on refusal, second_agree, switches and the max-tokens setting",
-   "files": [
-    "askwell/pipeline/service.py",
-    "askwell/pipeline/prompt.py",
-    "askwell/config.py",
-    "askwell/llm/gateway.py",
-    "askwell/core/features.py",
-    "askwell/core/intent_v4.py"
-   ],
-   "docs": [
-    {
-     "path": "README.md",
-     "claims": [
-      {
-       "claim": "second_pass is off by default in code",
-       "at": "askwell/core/features.py:45"
-      },
-      {
-       "claim": "the second pass runs only when the first pass left no plan and did not stop on budget",
-       "at": "askwell/pipeline/service.py:550"
-      },
-      {
-       "claim": "it also runs after an agree ask whose fills did not both give a plan, unless a budget stop",
-       "at": "askwell/pipeline/service.py:823"
-      },
-      {
-       "claim": "the first pass fills the frozen v4 form and its answer converts to the full form",
-       "at": "askwell/pipeline/service.py:1216"
-      },
-      {
-       "claim": "the second pass uses prompt version interpret-second-v1",
-       "at": "askwell/pipeline/prompt.py:471"
-      },
-      {
-       "claim": "the second pass limit is second_pass_max_tokens, 2048",
-       "at": "askwell/config.py:121"
-      },
-      {
-       "claim": "second_pass_max_tokens is passed per call",
-       "at": "askwell/pipeline/service.py:592"
-      },
-      {
-       "claim": "with second_agree it fills twice in parallel and answers only when both validate and rows are equal",
-       "at": "askwell/pipeline/service.py:605"
-      },
-      {
-       "claim": "integers are compared exactly",
-       "at": "askwell/pipeline/service.py:205"
-      },
-      {
-       "claim": "a non-answering second pass keeps the first pass reason and counts both passes' spend",
-       "at": "askwell/pipeline/service.py:515"
-      },
-      {
-       "claim": "a failed query on these paths says only 'the query failed'",
-       "at": "askwell/pipeline/service.py:51"
-      },
-      {
-       "claim": "the switches keep_zero, metric_math, computed3, second_agree are on by default",
-       "at": "askwell/core/features.py:45"
-      },
-      {
-       "claim": "gate numbers come from the gate file",
-       "at": "builds/v04/gate-pr3.md:10"
-      }
-     ]
-    },
-    {
-     "path": "docs/adr/ADR-008-accuracy-v03.md",
-     "claims": [
-      {
-       "claim": "agree and second_pass are the switches off by default",
-       "at": "askwell/core/features.py:45"
-      }
-     ]
-    }
-   ]
-  },
-  {
-   "behavior": "keep-zero related totals, calc metrics and three-field computed values",
-   "files": [
-    "askwell/core/intent.py",
-    "askwell/core/validate.py",
-    "askwell/core/sqlbuild.py",
-    "askwell/pipeline/describe.py",
-    "web/src/front.ts",
-    "web/src/trace.ts"
-   ],
-   "docs": [
-    {
-     "path": "README.md",
-     "claims": [
-      {
-       "claim": "related totals are count or sum, only in a summary or grouped_summary, not inside per",
-       "at": "askwell/core/validate.py:1501"
-      },
-      {
-       "claim": "related totals are not distinct",
-       "at": "askwell/core/validate.py:1515"
-      },
-      {
-       "claim": "related totals are subqueries grouped by the link key, left-joined to the base",
-       "at": "askwell/core/sqlbuild.py:571"
-      },
-      {
-       "claim": "a base row with no related rows counts 0",
-       "at": "askwell/core/sqlbuild.py:598"
-      },
-      {
-       "claim": "a calc takes op, left, right and alias only (calc_shape)",
-       "at": "askwell/core/validate.py:1470"
-      },
-      {
-       "claim": "a calc cannot read a ratio, another calc, a median or a date",
-       "at": "askwell/core/validate.py:1611"
-      },
-      {
-       "claim": "calc is floating point and a zero divisor gives NULL",
-       "at": "askwell/core/sqlbuild.py:556"
-      },
-      {
-       "claim": "one side of a computed may be computed; both is computed_type",
-       "at": "askwell/core/validate.py:613"
-      },
-      {
-       "claim": "error codes calc_shape, calc_ref, related_misuse exist",
-       "at": "askwell/core/validate.py:101"
-      }
-     ]
-    }
-   ]
-  },
-  {
-   "behavior": "named links must be visible; LEFT JOIN of many-to-one links in related totals and has filters",
-   "files": [
-    "askwell/core/validate.py",
-    "askwell/core/sqlbuild.py"
-   ],
-   "docs": [
-    {
-     "path": "README.md",
-     "claims": [
-      {
-       "claim": "a named link with a hidden column is refused",
-       "at": "askwell/core/validate.py:562"
-      },
-      {
-       "claim": "related totals and has filters left-join their many-to-one links",
-       "at": "askwell/core/sqlbuild.py:664"
-      }
-     ]
-    }
-   ]
-  },
-  {
-   "behavior": "REGISTRY_FEATURES and the Spider hash check",
-   "files": [
-    "askwell/core/features.py",
-    "askwell/bench/spider.py"
-   ],
-   "docs": [
-    {
-     "path": "README.md",
-     "claims": [
-      {
-       "claim": "REGISTRY_FEATURES is inferred_links and numeric_text",
-       "at": "askwell/core/features.py:49"
-      },
-      {
-       "claim": "the hash check runs when every REGISTRY_FEATURES switch is on",
-       "at": "askwell/bench/spider.py:69"
-      }
-     ]
-    }
-   ]
-  },
-  {
-   "behavior": "eval records and checkpoint keys of the second pass",
-   "files": [
-    "askwell/bench/run.py",
-    "askwell/bench/systems.py"
-   ],
-   "docs": [
-    {
-     "path": "README.md",
-     "claims": [
-      {
-       "claim": "checkpoint keys carry the second prompt version and the second-pass switches that are on",
-       "at": "askwell/bench/run.py:98"
-      },
-      {
-       "claim": "detail.second_pass is answered, refused or failed, absent when no second pass ran",
-       "at": "askwell/bench/systems.py:111"
-      }
-     ]
-    }
-   ]
-  },
-  {
-   "behavior": "replay keys of the second pass and its fills",
-   "files": [
-    "askwell/pipeline/service.py",
-    "askwell/llm/gateway.py"
-   ],
-   "docs": [
-    {
-     "path": "docs/rerecord.md",
-     "claims": [
-      {
-       "claim": "second pass version is interpret-second-v1, with +trialN from trial 2",
-       "at": "askwell/pipeline/service.py:578"
-      },
-      {
-       "claim": "the second pass schema is SecondPassIntent",
-       "at": "askwell/pipeline/service.py:54"
-      },
-      {
-       "claim": "fill 2 adds fill to the key, fill 1 omits it",
-       "at": "askwell/llm/replay.py:46"
-      },
-      {
-       "claim": "max_tokens is not part of the key",
-       "at": "askwell/llm/gateway.py:176"
-      }
-     ]
-    }
-   ]
-  }
- ]
-}
+{"rows":[
+{"behavior":"share of a group's total: slot, validation, refusals, SQL window, switch",
+ "files":["askwell/core/intent.py","askwell/core/features.py","askwell/core/validate.py","askwell/core/sqlbuild.py"],
+ "docs":[{"path":"README.md","claims":[
+  {"claim":"share takes of, within, as_percent, alias and is a metric of a grouped_summary","at":"askwell/core/validate.py:1530"},
+  {"claim":"of must be a count or sum that is not distinct","at":"askwell/core/validate.py:1572"},
+  {"claim":"within must leave out at least one group field or every share is 1 (share_misuse)","at":"askwell/core/validate.py:1583"},
+  {"claim":"a total of 0 gives NULL; times 100 with as_percent; empty within totals all rows","at":"askwell/core/sqlbuild.py:643"},
+  {"claim":"the total is a window over the grouped rows, so it covers every group the filters keep, before having","at":"askwell/core/sqlbuild.py:1050"},
+  {"claim":"a share cannot feed a calc or a ratio","at":"askwell/core/validate.py:1833"},
+  {"claim":"a share is sortable and usable in having (both use metric labels)","at":"askwell/core/validate.py:1944"},
+  {"claim":"the slot has its own switch, share","at":"askwell/core/features.py:55"},
+  {"claim":"a name grouped beside its entity's key brings the key into within","at":"askwell/core/validate.py:1593"}]}]},
+{"behavior":"top N within each group: slot, validation, refusals, ranking window, switch",
+ "files":["askwell/core/intent.py","askwell/core/features.py","askwell/core/validate.py","askwell/core/sqlbuild.py"],
+ "docs":[{"path":"README.md","claims":[
+  {"claim":"rank_within takes within, order_by, limit","at":"askwell/core/intent.py:196"},
+  {"claim":"within names some group fields, not all; order_by names metrics or the other groups, never a share","at":"askwell/core/validate.py:1665"},
+  {"claim":"refused with having (rank_misuse)","at":"askwell/core/validate.py:1651"},
+  {"claim":"does not apply to a date_series","at":"askwell/core/validate.py:847"},
+  {"claim":"never a share in order_by","at":"askwell/core/validate.py:1696"},
+  {"claim":"windows are built before having, the cut, ORDER BY and LIMIT","at":"askwell/core/sqlbuild.py:1050"},
+  {"claim":"top-level order_by and limit apply to the rows it keeps","at":"askwell/core/sqlbuild.py:1149"},
+  {"claim":"switch rank_within","at":"askwell/core/features.py:55"}]}]},
+{"behavior":"the two tie flags, tie order, and the notes the pages show",
+ "files":["askwell/core/executor.py","askwell/core/sqlbuild.py","askwell/pipeline/service.py","web/src/api.ts","web/src/front.ts","web/src/main.ts","web/src/trace.ts"],
+ "docs":[{"path":"README.md","claims":[
+  {"claim":"tied_within_group means a rank_within group's cut fell inside a tie","at":"askwell/core/executor.py:73"},
+  {"claim":"the flag is computed only for a plan with a ranking","at":"askwell/core/executor.py:210"},
+  {"claim":"ties are ordered by the group columns, the key, or every selected value on a keyless table","at":"askwell/core/sqlbuild.py:1062"},
+  {"claim":"the pages show one note per flag set","at":"web/src/trace.ts:88"},
+  {"claim":"both flags are in the answer and clarification options","at":"askwell/pipeline/service.py:278"}]}]},
+{"behavior":"second prompt interpret-second-v2 and its replay keys",
+ "files":["askwell/pipeline/prompt.py","askwell/pipeline/service.py"],
+ "docs":[{"path":"README.md","claims":[{"claim":"the second pass asks with interpret-second-v2","at":"askwell/pipeline/prompt.py:472"}]},
+  {"path":"docs/rerecord.md","claims":[{"claim":"requests use interpret-second-v2, and +trialN from the second trial","at":"askwell/pipeline/service.py:590"}]}]},
+{"behavior":"plain-words description of a share and a ranking in the confirm and trace views",
+ "files":["askwell/pipeline/describe.py","web/src/front.ts","web/src/trace.ts"],
+ "none":"user-visible wording the pages show; the README names the notes, and the wording is read from the code and its tests"},
+{"behavior":"error codes share_misuse and rank_misuse",
+ "files":["askwell/core/validate.py"],
+ "docs":[{"path":"README.md","claims":[{"claim":"the second pass's slots add share_misuse and rank_misuse","at":"askwell/core/validate.py:104"}]}]},
+{"behavior":"gate result",
+ "files":["askwell/pipeline/prompt.py"],
+ "docs":[{"path":"README.md","claims":[{"claim":"70 of 96 right, 9/215 (4.2%) wrong among answered, recall 72/72, second pass 22 right of 23 answered, h3-058 the one wrong; seen 41/43, 4/126","at":"builds/v04/gate-pr4.md:21"}]}]}
+]}

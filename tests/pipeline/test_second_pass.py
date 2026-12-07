@@ -487,15 +487,23 @@ def test_the_second_prompt_keeps_every_first_prompt_rule_and_example(
     second = second_system_prompt(features)
     rules = first[first.index("- unanswerable_reason:") : first.index("Examples, on a made-up")]
     out_of_reach = rules[rules.index("Still out of reach: ") :].split(". Also")[0]
-    assert rules.replace(out_of_reach, "") in second.replace(out_of_reach, "")
-    assert out_of_reach in second
+    # With rank_within on, ranks within groups leave the out-of-reach list.
+    second_out = out_of_reach.replace(
+        "window functions (running totals, ranks within groups)", "running totals"
+    )
+    assert second_out != out_of_reach
+    assert rules.replace(out_of_reach, "") in second.replace(second_out, "")
+    assert second_out in second
+    by_id = '"select": ["id", "team"]'
     for line in first.splitlines():
         if line.startswith(("Q: ", "A: ")):
-            assert line in second
+            # The second prompt lists the made-up agents by name, not id.
+            assert line.replace(by_id, '"select": ["name", "team"]') in second
+    assert by_id not in second
     for slot in ('"related":', '"agg": "calc"', '"right": {"op": "subtract"'):
         assert slot in second
         assert slot not in first
-    assert second.count('"intent_type": "unanswerable"') == 4
+    assert second.count('"intent_type": "unanswerable"') == 6
 
 
 @pytest.mark.parametrize(

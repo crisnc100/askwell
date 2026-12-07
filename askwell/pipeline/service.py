@@ -228,6 +228,7 @@ class ClarificationOption:
     rows: list[list[Any]]
     truncated: bool
     tied_at_cutoff: bool = False
+    tied_within_group: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -240,6 +241,7 @@ class ClarificationOption:
             "rows": [[_jsonable(v) for v in row] for row in self.rows],
             "truncated": self.truncated,
             "tied_at_cutoff": self.tied_at_cutoff,
+            "tied_within_group": self.tied_within_group,
         }
 
 
@@ -273,6 +275,7 @@ class AskResult:
     provenance: dict[str, str] | None
     prompt_truncation: list[str]
     tied_at_cutoff: bool = False
+    tied_within_group: bool = False
     clarification: Clarification | None = None
 
     def to_dict(self) -> dict[str, Any]:
@@ -290,6 +293,7 @@ class AskResult:
             "rows": [[_jsonable(v) for v in row] for row in self.rows],
             "truncated": self.truncated,
             "tied_at_cutoff": self.tied_at_cutoff,
+            "tied_within_group": self.tied_within_group,
             "refusal": self.refusal,
             "clarification": self.clarification.to_dict() if self.clarification else None,
             "cost_usd": self.cost_usd,
@@ -816,6 +820,7 @@ class AskService:
             provenance=state1.get("provenance") or state2.get("provenance"),
             prompt_truncation=view.truncation,
             tied_at_cutoff=exec1.tied_at_cutoff,
+            tied_within_group=exec1.tied_within_group,
         )
         return result, validation, total
 
@@ -1015,6 +1020,7 @@ class AskService:
                 provenance=provenance,
                 prompt_truncation=view.truncation,
                 tied_at_cutoff=exec1.tied_at_cutoff,
+                tied_within_group=exec1.tied_within_group,
             )
 
         runner = Executor(
@@ -1106,6 +1112,7 @@ class AskService:
                 provenance=provenance,
                 prompt_truncation=view.truncation,
                 tied_at_cutoff=exec1.tied_at_cutoff,
+                tied_within_group=exec1.tied_within_group,
             )
 
         opt1 = ClarificationOption(
@@ -1118,6 +1125,7 @@ class AskService:
             rows=[list(r) for r in exec1.result.rows],
             truncated=exec1.result.truncated,
             tied_at_cutoff=exec1.tied_at_cutoff,
+            tied_within_group=exec1.tied_within_group,
         )
         opt2 = ClarificationOption(
             description=describe_intent(intent2),
@@ -1129,6 +1137,7 @@ class AskService:
             rows=[list(r) for r in exec2.result.rows],
             truncated=exec2.result.truncated,
             tied_at_cutoff=exec2.tied_at_cutoff,
+            tied_within_group=exec2.tied_within_group,
         )
         clarification = Clarification(prompt=CLARIFICATION_PROMPT, options=[opt1, opt2])
         public_validation = {**validation, "clarified": True}
@@ -1258,6 +1267,7 @@ class AskService:
             provenance=state.get("provenance"),
             prompt_truncation=truncation,
             tied_at_cutoff=execution.tied_at_cutoff if execution else False,
+            tied_within_group=execution.tied_within_group if execution else False,
         )
 
 

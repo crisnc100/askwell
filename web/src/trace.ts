@@ -55,6 +55,43 @@ function calcLine(metric: Json): string | null {
   return `${name} = ${left} ${sign} ${right}${empty}`;
 }
 
+function strings(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  const out = value.map(text);
+  return out.every((item): item is string => item !== null) ? out : null;
+}
+
+function shareLine(metric: Json): string | null {
+  const of = text(metric.of);
+  const within = strings(metric.within);
+  if (!of || !within) return null;
+  const name = text(metric.alias) ?? "share";
+  const scale = metric.as_percent === true ? " × 100" : "";
+  const over = within.length ? `the rows with the same ${within.join(" and ")}` : "all rows";
+  return `${name} = ${of} ÷ the total of ${of} over ${over}${scale} (empty when that total is 0)`;
+}
+
+function rankLine(rank: Json): string | null {
+  const within = strings(rank.within);
+  const limit = rank.limit;
+  const order = objects(rank.order_by).flatMap((item) => {
+    const target = text(item.target);
+    return target ? [`${target} ${item.direction === "desc" ? "high to low" : "low to high"}`] : [];
+  });
+  if (!within?.length || typeof limit !== "number" || !order.length) return null;
+  const rows = limit === 1 ? "the first row" : `the first ${limit} rows`;
+  return `Kept: ${rows} for each ${within.join(" and ")}, by ${order.join(", then ")}; rows tied at the cut are cut in a fixed order, and the answer says so.`;
+}
+
+/** The notes under an answer whose cut fell inside a tie: the list's own limit, a
+ * group's cut in a ranking within groups, or both. */
+export function tieNotes(answer: { tied_at_cutoff?: boolean; tied_within_group?: boolean }): string[] {
+  const notes: string[] = [];
+  if (answer.tied_within_group) notes.push("In at least one group, more rows tie with the last one kept.");
+  if (answer.tied_at_cutoff) notes.push("More rows tie with the last one shown.");
+  return notes;
+}
+
 function relatedLine(metric: Json): string | null {
   const related = text(metric.related);
   const agg = text(metric.agg);
@@ -69,6 +106,7 @@ function relatedLine(metric: Json): string | null {
 function aggregateLine(metric: Json, source: string): string | null {
   if (metric.agg === "ratio") return ratioLine(metric);
   if (metric.agg === "calc") return calcLine(metric);
+  if (metric.agg === "share") return shareLine(metric);
   const agg = text(metric.agg);
   if (!agg) return null;
   const field = fieldName(metric.field);
@@ -140,11 +178,16 @@ export function formulaLines(intent: unknown): string[] {
     } else if (metric.agg === "calc") {
       const formula = calcLine(metric);
       if (formula) lines.push(formula);
+    } else if (metric.agg === "share") {
+      const formula = shareLine(metric);
+      if (formula) lines.push(formula);
     } else if (typeof metric.related === "string") {
       const formula = relatedLine(metric);
       if (formula) lines.push(formula);
     }
   }
+  const rank = isObject(intent.rank_within) ? rankLine(intent.rank_within) : null;
+  if (rank) lines.push(rank);
   const series = Array.isArray(intent.series) ? intent.series : [];
   for (const item of series) {
     if (!isObject(item)) continue;

@@ -4,6 +4,7 @@ import { ApiError, demo, type Answer } from "./api";
 import { append, clear, h } from "./dom";
 import schema from "./demo-schema.json";
 import recorded from "./recorded-answer.json";
+import { tieNotes } from "./trace";
 
 // Workspace links handed out before the app moved to /try/ were "/#ws=<id>"; they keep
 // working by forwarding, with the id still only in the fragment. A link pasted into a
@@ -58,6 +59,7 @@ const AGG: Record<string, string> = {
   max: "Highest",
   ratio: "Share",
   calc: "Calculate",
+  share: "Share of group total",
 };
 
 const ANSWER_AS: Record<string, string> = {
@@ -142,6 +144,12 @@ function metricLine(metric: unknown): Line {
     const op = { add: "+", subtract: "−", multiply: "×", divide: "÷" }[String(metric.op)] ?? String(metric.op);
     return ["Calculate", `${String(metric.left)} ${op} ${String(metric.right)}`];
   }
+  if (agg === "share") {
+    const within = list(metric.within).map(fieldText);
+    const total = within.length ? `its total within the same ${within.join(" and ")}` : "the total of all rows";
+    const percent = metric.as_percent === true ? ", as a percent" : "";
+    return ["Share of group total", `${String(metric.of)} ÷ ${total}${percent}`];
+  }
   const where = list(metric.where).map(condition).join(" and ");
   if (typeof metric.related === "string") {
     const what = metric.field === undefined ? metric.related : `${fieldText(metric.field)} of ${metric.related}`;
@@ -183,6 +191,15 @@ function intentLines(intent: unknown): Line[] {
     const order = item.direction === "desc" ? "high to low" : "low to high";
     lines.push(["Sort", `${String(item.target)}, ${order}`]);
   }
+  if (isObject(intent.rank_within)) {
+    const rank = intent.rank_within;
+    const within = list(rank.within).map(fieldText).join(" and ");
+    const order = list(rank.order_by)
+      .filter(isObject)
+      .map((item) => `${String(item.target)}, ${item.direction === "desc" ? "high to low" : "low to high"}`)
+      .join("; ");
+    lines.push(["Top in each group", `first ${String(rank.limit)} per ${within}, by ${order}`]);
+  }
   if (intent.limit !== undefined) lines.push(["Limit", String(intent.limit)]);
   return lines;
 }
@@ -207,7 +224,7 @@ function namedColumns(intent: unknown): Set<string> {
       for (const [k, v] of Object.entries(node)) {
         if (!(calc && (k === "left" || k === "right"))) walk(v, k);
       }
-    } else if (["field", "date_field", "other_field", "select", "days_between", "left", "right"].includes(key)) {
+    } else if (["field", "date_field", "other_field", "select", "days_between", "left", "right", "within"].includes(key)) {
       add(node);
     } else if ((key === "has" || key === "related") && typeof node === "string") {
       named.add(`${node}.`);
@@ -389,7 +406,7 @@ function fill(answer: Answer): void {
       ),
     );
     if (answer.truncated) rows.appendChild(h("p", { class: "step-note" }, "Only the first rows are shown."));
-    if (answer.tied_at_cutoff) rows.appendChild(h("p", { class: "step-note tie-note" }, "More rows tie with the last one shown."));
+    for (const note of tieNotes(answer)) rows.appendChild(h("p", { class: "step-note tie-note" }, note));
   }
 
   const count = answer.rows.length;
