@@ -129,12 +129,23 @@
             and runs it. The AI never sees the rows.
           </p>
         </div>
-        <div class="flow-controls" role="group" aria-label="Replay controls">
-          <button type="button" class="flow-button is-primary" id="flow-play">Play</button>
-          <button type="button" class="flow-button" id="flow-next">Next step</button>
-          <button type="button" class="flow-button" id="flow-all">Show all</button>
-          <output class="flow-position" id="flow-position"></output>
-          <button type="button" class="flow-close" id="flow-close">Close</button>
+        <div class="flow-dock">
+          <figure class="flow-map" aria-labelledby="flow-map-title">
+            <figcaption class="flow-map-cap">
+              <span class="label" id="flow-map-title">The parts of an ask</span>
+              <span class="flow-map-hint">The lit part is the one at work in the step below.</span>
+            </figcaption>
+            <div class="flow-map-body" id="flow-map"></div>
+            <p class="flow-map-short">The AI gets the question and the names, and sends back a filled form. Rows never reach it.</p>
+          </figure>
+          <div class="flow-controls" role="group" aria-label="Replay controls">
+            <button type="button" class="flow-button is-primary" id="flow-play">Play</button>
+            <button type="button" class="flow-button" id="flow-next">Next step</button>
+            <button type="button" class="flow-button" id="flow-all">Show all</button>
+            <output class="flow-position" id="flow-position"></output>
+            <button type="button" class="flow-close" id="flow-close">Close</button>
+            <span class="flow-now" id="flow-now" aria-hidden="true"></span>
+          </div>
         </div>
         <div class="flow-lanes" aria-hidden="true">
           <p class="label lane-code">Plain code</p>

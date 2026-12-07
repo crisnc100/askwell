@@ -405,6 +405,78 @@ function logLine(answer: Answer): HTMLElement | null {
   );
 }
 
+const NODES: { id: NodeId; label: string; file: string; ai?: boolean }[] = [
+  { id: "limits", label: "Checks the limits", file: "limits.py" },
+  { id: "brief", label: "Writes the AI's brief", file: "prompt.py" },
+  { id: "model", label: "Fills in the form", file: "the AI model", ai: true },
+  { id: "reader", label: "Reads the reply", file: "gateway.py" },
+  { id: "check", label: "Checks the form", file: "validate.py" },
+  { id: "second", label: "Second try", file: "service.py" },
+  { id: "sql", label: "Builds the SQL", file: "sqlbuild.py" },
+  { id: "run", label: "Runs it read-only", file: "executor.py" },
+  { id: "answer", label: "Answers, logs it", file: "audit.py" },
+];
+
+const SVG = "http://www.w3.org/2000/svg";
+
+function svg(tag: string, attrs: Record<string, string>, label?: string): SVGElement {
+  const el = document.createElementNS(SVG, tag);
+  for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, value);
+  if (label) el.textContent = label;
+  return el;
+}
+
+// The path an ask takes, drawn behind the nodes: along plain code, up to the AI and back
+// down at its column, then on to the answer. Column centres are fixed fractions of the
+// width and the row heights are fixed in CSS, so percentages and pixels line up.
+function mapTrack(): SVGElement {
+  const col = (n: number, shift = 0) => `${((n - 0.5) / NODES.length) * 100 + shift}%`;
+  const ai = NODES.findIndex((node) => node.ai) + 1;
+  const codeY = "138";
+  const aiBottom = "68";
+  const track = svg("svg", { class: "flow-map-track", "aria-hidden": "true", focusable: "false" });
+  const defs = svg("defs", {});
+  const marker = svg("marker", { id: "flow-arrow", viewBox: "0 0 8 8", refX: "7", refY: "4", markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse" });
+  marker.appendChild(svg("path", { d: "M0 0 L8 4 L0 8 z", class: "flow-map-head" }));
+  defs.appendChild(marker);
+  track.appendChild(defs);
+  const line = (x1: string, y1: string, x2: string, y2: string, cls = "", arrow = false) =>
+    track.appendChild(svg("line", { x1, y1, x2, y2, class: `flow-map-line ${cls}`, ...(arrow ? { "marker-end": "url(#flow-arrow)" } : {}) }));
+  line(col(1), codeY, col(ai, -1.6), codeY);
+  line(col(ai, -1.6), codeY, col(ai, -1.6), aiBottom, "is-cross", true);
+  line(col(ai, 1.6), aiBottom, col(ai, 1.6), codeY, "is-cross", true);
+  line(col(ai, 1.6), codeY, col(NODES.length), codeY);
+  track.appendChild(svg("text", { x: col(ai, -2.4), y: "96", "text-anchor": "end", class: "flow-map-note" }, "question and names"));
+  track.appendChild(svg("text", { x: col(ai, 2.4), y: "96", class: "flow-map-note" }, "a filled form"));
+  track.appendChild(svg("text", { x: "99%", y: "72", "text-anchor": "end", class: "flow-map-note is-never" }, "Rows never cross this line"));
+  track.appendChild(svg("text", { x: "10", y: "20", class: "flow-map-band is-ai" }, "THE AI"));
+  track.appendChild(svg("text", { x: "10", y: "100", class: "flow-map-band" }, "PLAIN CODE"));
+  return track;
+}
+
+function mapNodes(used: Set<NodeId>): HTMLElement {
+  return h(
+    "ol",
+    { class: "flow-map-nodes" },
+    ...NODES.map((node, i) =>
+      h(
+        "li",
+        {
+          class: `flow-map-node${node.ai ? " is-ai" : ""}${used.has(node.id) ? "" : " is-unused"}`,
+          attrs: { "data-node": node.id, style: `--col: ${i + 1}` },
+        },
+        h("span", { class: "flow-map-label" }, node.label),
+        h(
+          "span",
+          { class: "flow-map-file" },
+          used.has(node.id) ? node.file : node.id === "second" ? "not needed" : "not reached",
+        ),
+        h("span", { class: "visually-hidden flow-map-state" }),
+      ),
+    ),
+  );
+}
+
 function laneName(lane: Lane): string {
   return lane === "ai" ? "AI" : lane === "you" ? "You" : "Code";
 }
@@ -460,6 +532,9 @@ export function mountFlow(root: HTMLElement, onClose: () => void): Flow {
   const all = root.querySelector<HTMLButtonElement>("#flow-all") as HTMLButtonElement;
   const close = root.querySelector<HTMLButtonElement>("#flow-close") as HTMLButtonElement;
   const controls = root.querySelector<HTMLElement>(".flow-controls") as HTMLElement;
+  const dock = root.querySelector<HTMLElement>(".flow-dock") as HTMLElement;
+  const map = root.querySelector<HTMLElement>("#flow-map") as HTMLElement;
+  const now = root.querySelector<HTMLElement>("#flow-now") as HTMLElement;
 
   let items: HTMLElement[] = [];
   let titles: string[] = [];
@@ -472,7 +547,26 @@ export function mountFlow(root: HTMLElement, onClose: () => void): Flow {
     timer = null;
   };
 
+  function syncMap(): void {
+    const live = shown < items.length ? items[shown - 1]?.dataset.node : undefined;
+    const part = NODES.find((node) => node.id === live);
+    now.textContent = part ? `Now: ${part.label}${part.ai ? " (AI)" : ""}` : "";
+    const done = new Set(items.slice(0, shown).map((item) => item.dataset.node));
+    for (const node of map.querySelectorAll<HTMLElement>(".flow-map-node")) {
+      const id = node.dataset.node;
+      const isLive = Boolean(live) && id === live;
+      const isDone = !isLive && done.has(id);
+      node.classList.toggle("is-live", isLive);
+      node.classList.toggle("is-done", isDone);
+      if (isLive) node.setAttribute("aria-current", "step");
+      else node.removeAttribute("aria-current");
+      const state = node.querySelector(".flow-map-state") as HTMLElement;
+      state.textContent = isLive ? ", at work now" : isDone ? ", done" : "";
+    }
+  }
+
   function sync(): void {
+    syncMap();
     items.forEach((item, i) => {
       item.hidden = i >= shown;
       if (i === shown - 1 && shown < items.length) item.setAttribute("aria-current", "step");
@@ -497,7 +591,7 @@ export function mountFlow(root: HTMLElement, onClose: () => void): Flow {
   // following stops until they press Play again.
   function follow(item: HTMLElement | undefined): void {
     if (!item || !following || reducedMotion.matches) return;
-    const bar = controls.offsetHeight;
+    const bar = getComputedStyle(dock).position === "sticky" ? dock.offsetHeight : controls.offsetHeight;
     const rect = item.getBoundingClientRect();
     if (rect.top >= bar && rect.bottom <= window.innerHeight) return;
     root.style.setProperty("--flow-bar", `${bar}px`);
@@ -565,6 +659,10 @@ export function mountFlow(root: HTMLElement, onClose: () => void): Flow {
       const steps = flowSteps(answer, brief ?? null);
       titles = steps.map((step) => `${laneName(step.lane)}: ${step.title}`);
       items = steps.map(stepItem);
+      const used = new Set(steps.flatMap((step) => (step.node ? [step.node] : [])));
+      clear(map);
+      append(map, mapNodes(used));
+      map.appendChild(mapTrack());
       clear(list);
       append(list, ...items);
       of.textContent = label;

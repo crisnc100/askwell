@@ -567,3 +567,61 @@ test("the deeper detail is folded and comes from the answer", async ({ page }) =
     expect(fs.existsSync(path.join(HERE, "..", "..", file)), file).toBe(true);
   }
 });
+
+const mapNode = (page: Page, id: string) => page.locator(`#flow-map .flow-map-node[data-node="${id}"]`);
+
+test("the map shows every part, lights the one at work, and marks what this ask skipped", async ({ page }) => {
+  await demo(page);
+  await page.getByRole("button", { name: "See the flow in action" }).click();
+  await expect(page.locator("#flow-map .flow-map-node")).toHaveText([
+    /Checks the limits/, /Writes the AI's brief/, /Fills in the form/, /Reads the reply/, /Checks the form/,
+    /Second try/, /Builds the SQL/, /Runs it read-only/, /Answers, logs it/,
+  ]);
+  await expect(mapNode(page, "model")).toHaveClass(/is-ai/);
+  await expect(mapNode(page, "second")).toHaveClass(/is-unused/);
+  await expect(mapNode(page, "second")).toContainText("not needed");
+
+  await page.getByRole("button", { name: "Pause" }).click();
+  await page.getByRole("button", { name: "Next step" }).click();
+  await page.getByRole("button", { name: "Next step" }).click();
+  await page.getByRole("button", { name: "Next step" }).click();
+  await expect(page.locator("#flow-position")).toHaveText("Step 4 of 9");
+  await expect(page.locator("#flow-map .is-live")).toHaveCount(1);
+  await expect(mapNode(page, "model")).toHaveClass(/is-live/);
+  await expect(mapNode(page, "model")).toHaveAttribute("aria-current", "step");
+  await expect(mapNode(page, "limits")).toHaveClass(/is-done/);
+  await expect(mapNode(page, "brief")).toHaveClass(/is-done/);
+  await expect(mapNode(page, "check")).not.toHaveClass(/is-done|is-live/);
+  await expect(page.locator("#flow-now")).toHaveText("Now: Fills in the form (AI)");
+
+  await page.getByRole("button", { name: "Show all" }).click();
+  await expect(page.locator("#flow-map .is-live")).toHaveCount(0);
+  await expect(page.locator("#flow-map .is-done")).toHaveCount(8);
+});
+
+test("on a refusal the map marks the SQL and the run as not reached", async ({ page }) => {
+  await demo(page);
+  await askAndOpen(page, "Delete all void invoices.");
+  for (const id of ["sql", "run"]) {
+    await expect(mapNode(page, id)).toHaveClass(/is-unused/);
+    await expect(mapNode(page, id)).toContainText("not reached");
+  }
+  await expect(mapNode(page, "answer")).toHaveClass(/is-done/);
+});
+
+test("on a second-try ask the map lights the second try", async ({ page }) => {
+  await demo(page);
+  await askAndOpen(page, SECOND_PASS.question);
+  await expect(mapNode(page, "second")).not.toHaveClass(/is-unused/);
+  await expect(mapNode(page, "second")).toHaveClass(/is-done/);
+});
+
+test("on a tall wide screen the map stays in view while the steps play below", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await demo(page);
+  await page.getByRole("button", { name: "See the flow in action" }).click();
+  await expect(visibleSteps(page)).toHaveCount(7, { timeout: 20_000 });
+  await expect(page.locator("#flow-map .is-live")).toBeInViewport();
+  await expect(visibleSteps(page).last()).toBeInViewport({ timeout: 3_000 });
+  await expect(page.locator("#flow-now")).toBeHidden();
+});
