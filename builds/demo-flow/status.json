@@ -1,0 +1,5 @@
+{
+  "f1": {"status": "fixed"}, "f2": {"status": "fixed"}, "f3": {"status": "fixed"}, "f4": {"status": "fixed"},
+  "x1": {"status": "deferred", "reason": "Fixed in b737e86 (the replay no longer shows registry counts or hidden columns; it shows only what the answer carries); no later pass of this review reads a fix-check fix, so the slice at the tip reviews it.", "fix": "Remove the registry counts from the replay."},
+  "x2": {"status": "deferred", "reason": "Fixed in 7e3602d (a failed query marks the SQL builder and runner as used); read by the slice at the tip.", "fix": "Mark SQL and run as used on query failure."}
+}
