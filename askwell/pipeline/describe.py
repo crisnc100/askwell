@@ -144,6 +144,8 @@ def _metric_text(metric: Metric, source: str) -> str:
         what = f"count of distinct {_field_text(metric.field) if metric.field else source}"
     else:
         word = _AGG_WORDS.get(metric.agg, metric.agg)
+        if metric.agg == "percentile" and metric.percentile is not None:
+            word = f"percentile {str(metric.percentile).removesuffix('.0')}"
         distinct = "distinct " if metric.distinct else ""
         target = _field_text(metric.field) if metric.field is not None else source
         what = f"{word} of {distinct}{target}"

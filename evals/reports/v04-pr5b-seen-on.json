@@ -1,0 +1,227 @@
+{
+  "abort_reason": null,
+  "baseline_wins": [],
+  "deferred": {},
+  "floors": [
+    {
+      "cause": null,
+      "checks": [
+        {
+          "met": true,
+          "metric": "execution_accuracy",
+          "rate": {
+            "ci95": [
+              0.9124721793592447,
+              0.9833324968045654
+            ],
+            "n": 124,
+            "of": 129,
+            "rate": 0.9612403100775194
+          },
+          "rule": ">= 80%"
+        },
+        {
+          "met": true,
+          "metric": "wrong_answer_rate_given_answered",
+          "rate": {
+            "ci95": [
+              0.004363801824822707,
+              0.056028763784924995
+            ],
+            "n": 2,
+            "of": 126,
+            "rate": 0.015873015873015872
+          },
+          "rule": "<= 5%"
+        }
+      ],
+      "gold": null,
+      "met": true,
+      "model": "anthropic:claude-haiku-5-5",
+      "next": null,
+      "schema": "fieldservice",
+      "status_note": "with prompt interpret-v4"
+    }
+  ],
+  "gold_files": [
+    "fieldservice.jsonl"
+  ],
+  "misses": [
+    {
+      "error": null,
+      "gold": "fieldservice.jsonl",
+      "issue_codes": [
+        "fan_out",
+        "invalid_order_by",
+        "unknown_metric"
+      ],
+      "item_id": "fs-034",
+      "model": "anthropic:claude-haiku-5-5",
+      "note": "Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.",
+      "outcome": "refused",
+      "refusal": "no valid query after 2 attempts (fan_out, invalid_order_by, unknown_metric)",
+      "schema": "fieldservice",
+      "system": "ledgerline",
+      "tag": "misread",
+      "trial": 1
+    },
+    {
+      "error": null,
+      "gold": "fieldservice.jsonl",
+      "issue_codes": [],
+      "item_id": "fs-037",
+      "model": "anthropic:claude-haiku-5-5",
+      "note": "Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.",
+      "outcome": "refused",
+      "refusal": "it needs a distinct count of months per technician (every month of last quarter must appear), and the intent cannot count distinct calendar periods",
+      "schema": "fieldservice",
+      "system": "ledgerline",
+      "tag": "grammar_gap",
+      "trial": 1
+    },
+    {
+      "error": null,
+      "gold": "fieldservice.jsonl",
+      "issue_codes": [],
+      "item_id": "fs-034",
+      "model": "anthropic:claude-haiku-5-5",
+      "note": "Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.",
+      "outcome": "wrong",
+      "refusal": null,
+      "schema": "fieldservice",
+      "system": "ledgerline",
+      "tag": "misread",
+      "trial": 2
+    },
+    {
+      "error": null,
+      "gold": "fieldservice.jsonl",
+      "issue_codes": [],
+      "item_id": "fs-034",
+      "model": "anthropic:claude-haiku-5-5",
+      "note": "Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.",
+      "outcome": "wrong",
+      "refusal": null,
+      "schema": "fieldservice",
+      "system": "ledgerline",
+      "tag": "misread",
+      "trial": 3
+    },
+    {
+      "error": null,
+      "gold": "fieldservice.jsonl",
+      "issue_codes": [],
+      "item_id": "fs-037",
+      "model": "anthropic:claude-haiku-5-5",
+      "note": "Not re-triaged for this run. The tag is carried over from earlier runs; their note does not describe this run.",
+      "outcome": "refused",
+      "refusal": "Finding technicians with a completed work order in every month of last quarter needs a distinct count of months per technician, and the intent cannot express a distinct count of periods or the nested per-technician aggregation that would require.",
+      "schema": "fieldservice",
+      "system": "ledgerline",
+      "tag": "grammar_gap",
+      "trial": 3
+    }
+  ],
+  "notes": [
+    "sql_agent baseline not run: needs a live model (multi-step tool calls can't be honestly simulated in one pass)."
+  ],
+  "question_level": [
+    {
+      "gold": "fieldservice.jsonl",
+      "model": "anthropic:claude-haiku-5-5",
+      "right": {
+        "ci95": [
+          0.8454450199593603,
+          0.9871507399056197
+        ],
+        "n": 41,
+        "of": 43,
+        "rate": 0.9534883720930233
+      },
+      "schema": "fieldservice",
+      "system": "ledgerline"
+    }
+  ],
+  "registry_hashes": {},
+  "run_id": "v04-pr5b-seen-on",
+  "simulation": null,
+  "spent_usd": 0.2760914000000004,
+  "status": "complete",
+  "table": [
+    {
+      "accuracy_given_attempted": {
+        "ci95": [
+          0.9439712362150748,
+          0.9956361981751772
+        ],
+        "n": 124,
+        "of": 126,
+        "rate": 0.9841269841269841
+      },
+      "coverage": {
+        "ci95": [
+          0.9338558951481141,
+          0.9920598625674205
+        ],
+        "n": 126,
+        "of": 129,
+        "rate": 0.9767441860465116
+      },
+      "execution_accuracy": {
+        "ci95": [
+          0.9124721793592447,
+          0.9833324968045654
+        ],
+        "n": 124,
+        "of": 129,
+        "rate": 0.9612403100775194
+      },
+      "execution_error_rate": {
+        "ci95": [
+          0.0,
+          0.01875332680605788
+        ],
+        "n": 0,
+        "of": 201,
+        "rate": 0.0
+      },
+      "false_refusal_rate": {
+        "ci95": [
+          0.007940137432579455,
+          0.06614410485188585
+        ],
+        "n": 3,
+        "of": 129,
+        "rate": 0.023255813953488372
+      },
+      "gold": "fieldservice.jsonl",
+      "items": 201,
+      "mean_cost_usd": 0.0013735890547263683,
+      "model": "anthropic:claude-haiku-5-5",
+      "p50_latency_ms": 1853.531749919057,
+      "pending": 0,
+      "refusal_recall": {
+        "ci95": [
+          0.9493488274035422,
+          1.0
+        ],
+        "n": 72,
+        "of": 72,
+        "rate": 1.0
+      },
+      "schema": "fieldservice",
+      "system": "ledgerline",
+      "trials": 3,
+      "wrong_answer_rate_given_answered": {
+        "ci95": [
+          0.004363801824822707,
+          0.056028763784924995
+        ],
+        "n": 2,
+        "of": 126,
+        "rate": 0.015873015873015872
+      }
+    }
+  ],
+  "trials": 3
+}

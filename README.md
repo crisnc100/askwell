@@ -304,16 +304,17 @@ Six more additions each have a switch (see `ASKWELL_FEATURES_OFF`):
   would compare with a different set of rows, so it is refused (`vs_aggregate_scope`).
 - **Median** (`median`): `{agg: median, field}` in an ungrouped `summary`. It is the
   middle value, or the average of the two middle values when the count is even; null
-  values are skipped. A median by group or period, a median with `distinct` or a
-  metric-level `where`, and a ratio of a median are refused (`median_misuse`).
+  values are skipped. A median with `distinct` or a metric-level `where`, and a ratio
+  of a median are refused (`median_misuse`). In the second pass, `grouped_stats` (below)
+  also allows a median by group or period.
 - **Two steps** (`two_step`): `per: {group_by, metrics, having}` in a `summary` first
   computes one result per group, then the outer metrics sum up those groups. An outer
   metric counts the groups, or takes the sum, average, minimum, maximum or median of a
   `per` metric by its alias. Filters and the date range apply to the source rows. Rows
   with a blank group key are dropped. `per` cannot hold another `per`, and the summary
-  takes no outer `group_by`, `having`, `order_by` or `limit` (`per_misuse`). "Median
-  order value" is a `per` over orders; "median order value by dealer" is refused for
-  now. [ADR-009](docs/adr/ADR-009-two-step-median.md) explains why.
+  takes no outer `group_by`, `having`, `order_by` or `limit` (`per_misuse`); the second
+  pass's `per_group` (below) lifts that for a `grouped_summary`. "Median order value"
+  is a `per` over orders. [ADR-009](docs/adr/ADR-009-two-step-median.md) explains why.
 
 **Two fills must agree** (`agree`) is off by default (so is `second_pass`, below); turn it
 on with `ASKWELL_FEATURES_ON=agree`. The model fills the intent twice in parallel, each with
@@ -321,7 +322,7 @@ its own retry, and both calls count against the ask's budget. If a fill is refus
 the ask, with that fill's reason (the first fill's when both are). If both fills validate
 to the same plan, that one query runs and answers. If the plans differ, both run and
 their rows are compared exactly: the same column count and the same normalized values,
-as a multiset of rows (duplicate counts must match), or in order when either plan sorts or is a `date_series`. Equal rows
+as a multiset of rows (duplicate counts must match), or in order only when both plans sort or either is a `date_series`. Equal rows
 are answered once. Different rows give a clarification, "Which did you mean?", with each
 reading described in plain words written by code from its intent
 (`askwell/pipeline/describe.py`) and its own rows. The model never sees rows. The try
@@ -342,21 +343,23 @@ It runs only after the first pass ends without a valid intent (a refusal, or no 
 intent after its retry). It does not run after a budget stop, and a query that failed
 had a valid intent. The first pass is unchanged: it fills the `interpret-v4` form, and a
 frozen copy of that form (`askwell/core/intent_v4.py`) keeps its replay keys the same.
-The second pass asks again with `interpret-second-v2`, which describes the full form
+The second pass asks again with `interpret-second-v3`, which describes the full form
 (`askwell/core/intent.py`), with its own retry, the same budget and kill switch, and
 `ASKWELL_SECOND_PASS_MAX_TOKENS` (2048) as the limit, because the full form runs longer.
 An answer is converted to the full form before validation, so the validator and SQL
 builder see one form.
 
 With `second_agree` (on), the second pass fills twice in parallel and answers only when
-both fills validate and their results have the same number of columns and exactly equal
+both fills validate and their results have the same number of columns and the same
 rows (integers are compared exactly, not as floats; empty results must match in width
-too). Anything else leaves the first pass's reason as the refusal, and a second pass
+too). Rows are compared in order only when both fills sort them or either is a
+`date_series`; an unsorted fill's row order is arbitrary, so otherwise they are compared
+as a multiset. Anything else leaves the first pass's reason as the refusal, and a second pass
 that does not answer still counts its spend. The second pass never asks the person to
 choose. When any query fails, the answer says only "the query failed": a database error
 can quote a stored value or name the database's host. The server log keeps the message.
 
-The full form adds five slots, each with its own switch, and fixed validation rules:
+The full form adds seven slots, each with its own switch, and fixed validation rules:
 - **Related totals** (`keep_zero`): a `count` or `sum` metric with `related: entity` (or
   `entity@link`) counts or sums the related rows of each base row, 0 when there are
   none. Its `field` and `where` are read from that entity. It is allowed only in a
@@ -384,7 +387,24 @@ The full form adds five slots, each with its own switch, and fixed validation ru
   be combined with `having` and does not apply to a `date_series` (`rank_misuse`). The
   top-level `order_by` and `limit` then apply to the rows it keeps.
 
-Both new slots are built as window functions over the grouped or listed rows, so the
+- **Median and percentile by group** (`grouped_stats`): `{agg: percentile, field,
+  percentile, alias}` takes a numeric field and a percentile strictly between 0 and
+  100, one metric per requested percentile. It works in a `summary`, a `grouped_summary`
+  and a `date_series`, and `median` works in a `grouped_summary` and a `date_series` too.
+  Percentiles interpolate linearly between the two nearest sorted values, as Postgres's
+  `percentile_cont` does, and are built by hand so SQLite and Postgres agree; 50 uses the
+  median. A percentile with `distinct`, a metric-level `where`, `related`, or calc fields,
+  inside `per`, or inside a ratio or calc is refused (`percentile_misuse`); with the
+  switch off it is refused as `feature_off`.
+- **Grouping over two steps** (`per_group`): a `grouped_summary` may take `per` and an
+  outer `group_by`, so "median order value by dealer" first computes one value per
+  order, then the median per dealer. Every outer group field must be fixed within each
+  `per` group (a `per` group field, a key, or a field reached along a many-to-one link
+  from one); otherwise it could split a group, and the question is refused
+  (`per_misuse`). It takes no `rank_within`; `per` still cannot hold another `per`.
+  The outer metrics may be a percentile of a `per` metric.
+
+Both window slots (`share` and `rank_within`) are built as window functions over the grouped or listed rows, so the
 `having`, the cut, the sort and the limit all run after them. A group that includes an
 entity's name brings that entity's key into the window, so two things with one name stay
 apart.
@@ -404,15 +424,15 @@ their many-to-one links, so a condition such as "its technician's name is empty"
 hold for a row with an empty link; a condition that needs a value still drops it.
 
 On the 96 held-out fieldservice questions, three live trials, with `second_agree` it was
-right on 70 against 63 with the second pass off, and wrong among answered on 9/215
-(4.2%) against 5/191 (2.6%); refusal recall stayed 72/72
-([off](evals/reports/v04-agree-off.md), [on](evals/reports/v04-pr4-on.md)). The second
-pass itself answered in 23 trials, 22 right; its one wrong answer, h3-058, needs
-aging buckets, which the form cannot express. A single fill, without agreement, was
+right on 73 against 63 with the second pass off, and wrong among answered on 10/226
+(4.4%) against 5/191 (2.6%); refusal recall stayed 72/72
+([off](evals/reports/v04-agree-off.md), [on](evals/reports/v04-pr5b-on.md)). The second
+pass itself answered in 36 trials, 33 right; its three wrong answers are all h3-058, which
+needs one row per aging bucket, a shape the form cannot express. A single fill, without agreement, was
 wrong on 14/213 (6.6%), over the 5% limit, because it read some questions differently
 each trial ([report](evals/reports/v04-pass2-on.md)). On the 43 seen questions it
-scored 41/43, wrong among answered on 4/126
-([report](evals/reports/v04-pr4-seen-on.md)). The Spider and CSV-upload per-database
+scored 41/43, wrong among answered on 2/126
+([report](evals/reports/v04-pr5b-seen-on.md)). The Spider and CSV-upload per-database
 rule of ADR-008 has not been measured for it yet.
 
 The validator (`askwell/core/validate.py`) checks an intent against the registry. It
@@ -422,8 +442,8 @@ never raises for a bad intent; it returns typed errors such as `unknown_field`,
 [ADR-003](docs/adr/ADR-003-fan-out-rule.md)), `ambiguous_value`, `placeholder_reason`
 (a reason such as "none" in `unanswerable_reason`) and `feature_off` (an addition that is
 switched off). `ErrorCode` in that file lists them
-all. The second pass's slots add `calc_shape`, `calc_ref`, `related_misuse`, `share_misuse`
-and `rank_misuse`.
+all. The second pass's slots add `calc_shape`, `calc_ref`, `related_misuse`, `share_misuse`,
+`rank_misuse` and `percentile_misuse`.
 
 The SQL builder (`askwell/core/sqlbuild.py`) writes SQLAlchemy Core. Table and column
 names come only from the registry, and every value is a bound parameter. Joins follow
@@ -626,7 +646,7 @@ On the host:
    | `OPENROUTER_API_KEY` | Only if `ASKWELL_DEFAULT_MODEL` names an OpenRouter model. Give that key a credit limit on OpenRouter too. |
    | `ASKWELL_DAILY_SPEND_CAP_USD` | The most live answers may cost per UTC day, for example `1.00`. |
    | `ASKWELL_LIVE_ANSWERS_OFF` | `1` turns live answers off. Restart the app after changing it. |
-   | `ASKWELL_FEATURES_OFF` | Features to switch off, comma-separated: `link_roles`, `inferred_links`, `numeric_text`, `computed`, `durations`, `has`, `vs_aggregate`, `median`, `two_step`, `keep_zero`, `metric_math`, `computed3`, `second_agree`. Off, Askwell drafts, prompts and refuses as it did before that feature. `compose.prod.yaml` sets `link_roles`, which failed its gate (ADR-008). |
+   | `ASKWELL_FEATURES_OFF` | Features to switch off, comma-separated: `link_roles`, `inferred_links`, `numeric_text`, `computed`, `durations`, `has`, `vs_aggregate`, `median`, `two_step`, `keep_zero`, `metric_math`, `computed3`, `share`, `rank_within`, `grouped_stats`, `per_group`, `second_agree`. Off, Askwell drafts, prompts and refuses as it did before that feature. `compose.prod.yaml` sets `link_roles`, which failed its gate (ADR-008). |
    | `ASKWELL_FEATURES_ON` | Features that are off by default to switch on, comma-separated. Today that is `agree` and `second_pass`; the example sets `second_pass`, as the demo runs. A name in both this and `ASKWELL_FEATURES_OFF` stays off. |
 
    `compose.prod.yaml` also sets `ASKWELL_TRUST_PROXY=1`, because Caddy is the only

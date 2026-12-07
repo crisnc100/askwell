@@ -1,4 +1,4 @@
-"""interpret-second-v2: the second prompt teaches a share of a group's total and the top
+"""The second prompt teaches a share of a group's total and the top
 rows within each group, one example and one refusal each, and its made-up agents are
 grouped and listed by name. The first prompt does not change."""
 
@@ -22,8 +22,8 @@ from askwell.pipeline.service import SecondPassIntent
 RANKS_OUT = "window functions (running totals, ranks within groups)"
 
 
-def test_the_second_prompt_version_is_v2() -> None:
-    assert SECOND_PROMPT_VERSION == "interpret-second-v2"
+def test_the_second_prompt_version_is_v3() -> None:
+    assert SECOND_PROMPT_VERSION == "interpret-second-v3"
 
 
 def test_the_new_slots_are_taught_in_the_second_prompt_only() -> None:
@@ -34,7 +34,8 @@ def test_the_new_slots_are_taught_in_the_second_prompt_only() -> None:
         assert slot not in first
     assert RANKS_OUT in first
     assert RANKS_OUT not in second
-    assert "and running totals, percentiles" in second
+    assert "and running totals, and aggregation deeper than two steps" in second
+    assert "percentiles other than the median" not in second
 
 
 @pytest.mark.parametrize(

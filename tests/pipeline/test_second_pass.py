@@ -488,10 +488,12 @@ def test_the_second_prompt_keeps_every_first_prompt_rule_and_example(
     rules = first[first.index("- unanswerable_reason:") : first.index("Examples, on a made-up")]
     out_of_reach = rules[rules.index("Still out of reach: ") :].split(". Also")[0]
     # With rank_within on, ranks within groups leave the out-of-reach list.
-    second_out = out_of_reach.replace(
+    without_ranks = out_of_reach.replace(
         "window functions (running totals, ranks within groups)", "running totals"
     )
-    assert second_out != out_of_reach
+    assert without_ranks != out_of_reach
+    second_out = without_ranks.replace(", percentiles other than the median", "")
+    assert second_out != without_ranks
     assert rules.replace(out_of_reach, "") in second.replace(second_out, "")
     assert second_out in second
     by_id = '"select": ["id", "team"]'
@@ -503,7 +505,7 @@ def test_the_second_prompt_keeps_every_first_prompt_rule_and_example(
     for slot in ('"related":', '"agg": "calc"', '"right": {"op": "subtract"'):
         assert slot in second
         assert slot not in first
-    assert second.count('"intent_type": "unanswerable"') == 6
+    assert second.count('"intent_type": "unanswerable"') == 10
 
 
 @pytest.mark.parametrize(

@@ -559,6 +559,82 @@ def _metric(tables: _Tables, metric: PlanMetric) -> ColumnElement[Any]:
     return getattr(func, metric.agg)(arg)
 
 
+class _FloorPosition(FunctionElement[int]):
+    type = BigInteger()
+    inherit_cache = True
+
+
+@compiles(_FloorPosition, "sqlite")
+def _floor_position_sqlite(element: _FloorPosition, compiler: SQLCompiler, **kw: Any) -> str:
+    # The position is nonnegative for a nonempty sample. SQLite truncates on cast,
+    # even when built without the optional math functions.
+    return compiler.process(cast(next(iter(element.clauses)), BigInteger()), **kw)
+
+
+@compiles(_FloorPosition, "postgresql")
+def _floor_position_pg(element: _FloorPosition, compiler: SQLCompiler, **kw: Any) -> str:
+    return compiler.process(func.floor(next(iter(element.clauses))), **kw)
+
+
+def _statistic_query(
+    source: FromClause,
+    value: ColumnElement[Any],
+    parts: list[ColumnElement[Any]],
+    conditions: list[ColumnElement[bool]],
+    percentile: float | None,
+) -> Select[Any]:
+    """For percentile p, interpolate linearly at zero-based position (n - 1) * p/100
+    among sorted non-null values, as percentile_cont does. At p=50 use median's
+    average of the middle values so both metrics produce exactly the same result."""
+    ranked = (
+        select(
+            *(part.label(f"g{i}") for i, part in enumerate(parts)),
+            value.label("sample"),
+            func.row_number()
+            .over(partition_by=parts, order_by=value.asc().nulls_last())
+            .label("rn"),
+            func.count(value).over(partition_by=parts).label("n"),
+        )
+        .select_from(source)
+        .where(*conditions)
+        .correlate(None)
+        .subquery()
+    )
+    group = [ranked.c[f"g{i}"] for i in range(len(parts))]
+    sample = cast(ranked.c.sample, Float)
+    n, rn = ranked.c.n, ranked.c.rn
+    one = literal_column("1", BigInteger())
+    two = literal_column("2", BigInteger())
+    if percentile is None or percentile == 50:
+        middle = rn.in_([(n + one) // two, (n + two) // two])
+        result = func.avg(case((middle, sample)))
+    else:
+        p = bindparam(None, percentile / 100, type_=Float())
+        position = (n - one) * p
+        lower = _FloorPosition(position)
+        fraction = position - lower
+        low = func.max(case((rn == lower + one, sample)))
+        high = func.max(case((rn == lower + two, sample)))
+        result = case((func.max(fraction) == 0, low), else_=low + func.max(fraction) * (high - low))
+    columns = [*group, result.label("value")]
+    return select(*columns).group_by(*group)
+
+
+def _join_statistic(
+    source: FromClause,
+    statistic: Select[Any],
+    parts: list[ColumnElement[Any]],
+) -> tuple[FromClause, ColumnElement[Any]]:
+    stat = statistic.subquery()
+    match = and_(*(part.is_not_distinct_from(stat.c[f"g{i}"]) for i, part in enumerate(parts)))
+    # The statistic has one row per group. MAX reads that group's value once, even
+    # when the source also has detail rows for other aggregates.
+    return source.outerjoin(stat, match), func.max(stat.c.value)
+
+
+_STATISTICS = frozenset({"median", "percentile"})
+
+
 def _median(
     source: FromClause, value: ColumnElement[Any], conditions: list[ColumnElement[bool]]
 ) -> ColumnElement[Any]:
@@ -793,12 +869,20 @@ def _series_part(plan: QueryPlan, series: PlanSeries, index: int) -> CTE:
     conditions += [_predicate(tables, p) for p in series.where]
     # A row with no date in this series belongs to no period.
     conditions.append(tables.col(series.date_field).is_not(None))
-    stmt = (
-        select(period.label(PERIOD_LABEL), _metric(tables, series.metric).label("value"))
-        .select_from(source)
-        .where(and_(*conditions))
-        .group_by(period)
-    )
+    if series.metric.agg in _STATISTICS:
+        assert series.metric.field is not None
+        value = tables.value(series.metric.field)
+        stat = _statistic_query(source, value, [period], conditions, series.metric.percentile)
+        stmt = stat.with_only_columns(
+            stat.selected_columns.g0.label(PERIOD_LABEL), stat.selected_columns.value
+        )
+    else:
+        stmt = (
+            select(period.label(PERIOD_LABEL), _metric(tables, series.metric).label("value"))
+            .select_from(source)
+            .where(and_(*conditions))
+            .group_by(period)
+        )
     # A CTE, not a subquery: the series is read twice (for the periods and for its
     # values), and a subquery would be written out, and run, twice.
     return stmt.cte(f"s{index}")
@@ -884,34 +968,69 @@ def build(plan: QueryPlan, *, peek: bool = False, flag_ties: bool = False) -> Se
     if plan.intent_type == "date_series":
         return _build_series(plan)
     if plan.per is not None:
-        return _build_per(plan)
+        return _build_per(plan, peek=peek)
     if plan.rank is not None or any(m.agg == "share" for m in plan.metrics):
         return _build_windowed(plan, peek=peek, flag_ties=flag_ties)
     return _build_rows(plan, peek=peek)
 
 
-def _build_per(plan: QueryPlan) -> Select[Any]:
+def _build_per(plan: QueryPlan, *, peek: bool) -> Select[Any]:
     assert plan.per is not None
+    carried = [replace(group, label=f"_pg{i}", key=None) for i, group in enumerate(plan.group_by)]
+    carried += [
+        PlanGroup(f"_pk{i}", group.key, None)
+        for i, group in enumerate(plan.group_by)
+        if group.key is not None
+    ]
     inner = replace(
         plan,
         intent_type="grouped_summary",
         metrics=plan.per.metrics,
-        group_by=plan.per.group_by,
+        group_by=(*plan.per.group_by, *carried),
         having=plan.per.having,
         per=None,
     )
     groups = _build_rows(inner, per_stage=True).cte(_per_cte_name(inner))
+    source: FromClause = groups
     columns: list[ColumnElement[Any]] = []
+    group_exprs: list[ColumnElement[Any]] = []
+    labelled: dict[str, ColumnElement[Any]] = {}
+    for index, group in enumerate(plan.group_by):
+        if group.key is not None:
+            key = groups.c[f"_pk{index}"]
+            group_exprs.append(key)
+            if group.key_shown:
+                columns.append(key.label(group.key.label))
+        expr = groups.c[f"_pg{index}"]
+        group_exprs.append(expr)
+        columns.append(expr.label(group.label))
+        labelled[group.label] = expr
+
     for metric in plan.metrics:
         if metric.per_field is None:
             expr = func.count()
-        elif metric.agg == "median":
-            expr = _median(groups, groups.c[metric.per_field], [])
+        elif metric.agg in _STATISTICS:
+            value = groups.c[metric.per_field]
+            if group_exprs:
+                statistic = _statistic_query(groups, value, group_exprs, [], metric.percentile)
+                source, expr = _join_statistic(source, statistic, group_exprs)
+            elif metric.percentile is None or metric.percentile == 50:
+                expr = _median(groups, value, [])
+            else:
+                expr = _statistic_query(groups, value, [], [], metric.percentile).scalar_subquery()
         else:
             expr = getattr(func, metric.agg)(groups.c[metric.per_field])
         columns.append(expr.label(metric.label))
+        labelled[metric.label] = expr
+
     stmt = select(*columns)
-    return stmt.select_from(groups) if any(m.agg != "median" for m in plan.metrics) else stmt
+    if group_exprs or any(m.agg not in _STATISTICS for m in plan.metrics):
+        stmt = stmt.select_from(source)
+    if group_exprs:
+        stmt = stmt.group_by(*group_exprs)
+        stmt = _apply_having(stmt, labelled, plan)
+        stmt = _order_summary(stmt, labelled, group_exprs, plan)
+    return _apply_limit(stmt, plan, peek)
 
 
 def _per_cte_name(plan: QueryPlan) -> str:
@@ -976,17 +1095,31 @@ def _core(plan: QueryPlan) -> _Core:
             group_exprs.append(expr)
             columns.append(expr.label(group.label))
             _label(labelled, group.label, expr)
+        samples = source
+        if group_exprs and any(metric.agg in _STATISTICS for metric in plan.metrics):
+            conditions += _nonblank_groups(tables, plan.group_by, group_exprs)
         # Plain metrics first, then calcs over them, then ratios, which may read a calc.
         exprs = {
             m.label: _related_total(totals[m.label], m) if m.label in totals else _metric(tables, m)
             for m in plan.metrics
-            if m.agg not in {"median", "ratio", "calc", "share"}
+            if m.agg not in _STATISTICS | {"ratio", "calc", "share"}
         }
         exprs.update({m.label: _calc(exprs, m) for m in plan.metrics if m.agg == "calc"})
         for metric in plan.metrics:
-            if metric.agg == "median":
+            if metric.agg in _STATISTICS:
                 assert metric.field is not None
-                expr = _median(source, tables.value(metric.field), conditions)
+                value = tables.value(metric.field)
+                if group_exprs:
+                    statistic = _statistic_query(
+                        samples, value, group_exprs, conditions, metric.percentile
+                    )
+                    source, expr = _join_statistic(source, statistic, group_exprs)
+                elif metric.percentile is None or metric.percentile == 50:
+                    expr = _median(source, value, conditions)
+                else:
+                    expr = _statistic_query(
+                        source, value, [], conditions, metric.percentile
+                    ).scalar_subquery()
             elif metric.agg == "ratio":
                 expr = _ratio(exprs, metric)
             elif metric.agg == "share":
@@ -997,42 +1130,74 @@ def _core(plan: QueryPlan) -> _Core:
             _label(labelled, metric.label, expr)
 
     stmt = select(*columns)
-    if not plan.metrics or any(m.agg != "median" for m in plan.metrics):
+    if group_exprs or not plan.metrics or any(m.agg not in _STATISTICS for m in plan.metrics):
         stmt = stmt.select_from(source).where(*conditions)
     if group_exprs:
         stmt = stmt.group_by(*group_exprs)
     return _Core(tables, stmt, labelled, group_exprs, exprs)
 
 
-def _build_rows(plan: QueryPlan, *, peek: bool = False, per_stage: bool = False) -> Select[Any]:
-    core = _core(plan)
-    tables, stmt, labelled, group_exprs = core.tables, core.stmt, core.labelled, core.group_exprs
-    if per_stage:
-        stmt = stmt.where(*(expr.is_not(None) for expr in group_exprs))
-        for group in plan.group_by:
-            for rfield in (group.field, group.key):
-                if rfield is not None and rfield.type == "text":
-                    stmt = stmt.where(func.trim(tables.col(rfield)) != literal_column("''"))
+def _nonblank_groups(
+    tables: _Tables, groups: tuple[PlanGroup, ...], expressions: list[ColumnElement[Any]]
+) -> list[ColumnElement[bool]]:
+    conditions: list[ColumnElement[bool]] = [expr.is_not(None) for expr in expressions]
+    for group in groups:
+        for field in (group.field, group.key):
+            if field is not None and field.type == "text":
+                conditions.append(func.trim(tables.col(field)) != literal_column("''"))
+    return conditions
+
+
+def _apply_having(
+    stmt: Select[Any], labelled: dict[str, ColumnElement[Any]], plan: QueryPlan
+) -> Select[Any]:
     if plan.having:
         stmt = stmt.having(
             and_(*[_compare(labelled[h.metric], h.op, h.values) for h in plan.having])
         )
+    return stmt
+
+
+def _order_summary(
+    stmt: Select[Any],
+    labelled: dict[str, ColumnElement[Any]],
+    group_exprs: list[ColumnElement[Any]],
+    plan: QueryPlan,
+) -> Select[Any]:
+    order = [_ordered(labelled[item.label or ""], item.direction) for item in plan.order_by]
+    order += [expr.asc().nulls_last() for expr in group_exprs]
+    return stmt.order_by(*order)
+
+
+def _ordered(expr: ColumnElement[Any], direction: str) -> ColumnElement[Any]:
+    return (expr.desc() if direction == "desc" else expr.asc()).nulls_last()
+
+
+def _apply_limit(stmt: Select[Any], plan: QueryPlan, peek: bool) -> Select[Any]:
+    if plan.limit is not None:
+        return stmt.limit(plan.limit + int(peek))
+    return stmt
+
+
+def _build_rows(plan: QueryPlan, *, peek: bool = False, per_stage: bool = False) -> Select[Any]:
+    core = _core(plan)
+    tables, stmt, labelled, group_exprs = core.tables, core.stmt, core.labelled, core.group_exprs
     if per_stage:
-        return stmt
+        stmt = stmt.where(*_nonblank_groups(tables, plan.group_by, group_exprs))
+        return _apply_having(stmt, labelled, plan)
+    stmt = _apply_having(stmt, labelled, plan)
+    if plan.intent_type != "row_list":
+        stmt = _order_summary(stmt, labelled, group_exprs, plan)
+        return _apply_limit(stmt, plan, peek)
     order: list[ColumnElement[Any]] = []
     for item in plan.order_by:
         expr = tables.value(item.field) if item.field is not None else labelled[item.label or ""]
         # Explicit NULLS LAST both ways: by default Postgres puts NULLs first when
         # descending and SQLite puts them last, so the same intent would sort differently.
-        ordered = expr.desc() if item.direction == "desc" else expr.asc()
-        order.append(ordered.nulls_last())
+        order.append(_ordered(expr, item.direction))
     # Then a defined order inside ties: every group column (its key first), or a row
     # list's key, ascending. Without it, tied rows come back in whatever order the
     # engine returns, which differs between Postgres and SQLite.
-    for group in plan.group_by:
-        if group.key is not None:
-            order.append(tables.value(group.key).asc().nulls_last())
-        order.append(labelled[group.label].asc().nulls_last())
     order += [tables.value(f).asc().nulls_last() for f in plan.tiebreak]
     if order:
         stmt = stmt.order_by(*order)
@@ -1040,10 +1205,7 @@ def _build_rows(plan: QueryPlan, *, peek: bool = False, per_stage: bool = False)
         for index, item in enumerate(plan.order_by):
             if item.field is not None and _hidden_order_index(plan, index):
                 stmt = stmt.add_columns(tables.value(item.field).label(f"{ORDER_PREFIX}{index}"))
-        stmt = stmt.limit(plan.limit + 1)
-    elif plan.limit is not None:
-        stmt = stmt.limit(plan.limit)
-    return stmt
+    return _apply_limit(stmt, plan, peek)
 
 
 RANK_LABEL = "_rank"

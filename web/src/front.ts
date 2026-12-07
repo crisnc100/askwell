@@ -133,7 +133,7 @@ function dateRange(range: Json): string {
   return `${field}from ${valueText(range.start)} to before ${valueText(range.end)}`;
 }
 
-function metricLine(metric: unknown): Line {
+function metricLine(metric: unknown, source = "rows"): Line {
   if (!isObject(metric)) return ["Metric", JSON.stringify(metric)];
   const agg = String(metric.agg);
   if (agg === "ratio") {
@@ -156,8 +156,11 @@ function metricLine(metric: unknown): Line {
     const total = `${what} per row, 0 when none`;
     return [AGG[agg] ?? agg, where ? `${total}, where ${where}` : total];
   }
-  const what = metric.field === undefined ? "rows" : fieldText(metric.field);
-  return [AGG[agg] ?? agg, where ? `${what}, where ${where}` : what];
+  const what = metric.field === undefined ? source : fieldText(metric.field);
+  const name = agg === "percentile" && typeof metric.percentile === "number"
+    ? `Percentile ${metric.percentile}`
+    : AGG[agg] ?? agg;
+  return [name, where ? `${what}, where ${where}` : what];
 }
 
 function intentLines(intent: unknown): Line[] {
@@ -167,7 +170,23 @@ function intentLines(intent: unknown): Line[] {
   lines.push(["Answer as", ANSWER_AS[kind] ?? kind]);
   if (typeof intent.unanswerable_reason === "string") lines.push(["Reason", intent.unanswerable_reason]);
   if (typeof intent.entity === "string") lines.push(["Table", intent.entity]);
-  for (const metric of list(intent.metrics)) lines.push(metricLine(metric));
+  const per = isObject(intent.per) && list(intent.group_by).length ? intent.per : null;
+  if (per) {
+    const groups = list(per.group_by).filter(isObject)
+      .map((group) => fieldText(group.field) + (typeof group.grain === "string" ? ` by ${words(group.grain)}` : ""));
+    for (const metric of list(per.metrics)) {
+      const [name, what] = metricLine(metric);
+      const alias = isObject(metric) && typeof metric.alias === "string" ? ` as ${metric.alias}` : "";
+      lines.push(["First, for each " + groups.join(" and "), `${name} of ${what}${alias}`]);
+    }
+    for (const item of list(per.having)) {
+      if (isObject(item)) lines.push(["Keep these groups where", condition({ ...item, field: item.metric })]);
+    }
+  }
+  for (const metric of list(intent.metrics)) {
+    const [name, what] = metricLine(metric, per ? "those groups" : "rows");
+    lines.push([per ? `Then ${name.toLowerCase()}` : name, what]);
+  }
   if (typeof intent.grain === "string") lines.push(["Per", words(intent.grain)]);
   for (const item of list(intent.series)) {
     if (!isObject(item)) continue;
@@ -222,6 +241,7 @@ function namedColumns(intent: unknown): Set<string> {
       // A calc's left and right name metrics, not columns.
       const calc = node.agg === "calc";
       for (const [k, v] of Object.entries(node)) {
+        if (node === intent && k === "metrics" && isObject(intent.per) && list(intent.group_by).length) continue;
         if (!(calc && (k === "left" || k === "right"))) walk(v, k);
       }
     } else if (["field", "date_field", "other_field", "select", "days_between", "left", "right", "within"].includes(key)) {

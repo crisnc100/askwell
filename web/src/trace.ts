@@ -103,11 +103,18 @@ function relatedLine(metric: Json): string | null {
   return `${name} = for each row, the ${what}${own}, 0 when it has none`;
 }
 
+function aggregateName(metric: Json): string | null {
+  if (metric.agg === "percentile" && typeof metric.percentile === "number") {
+    return `percentile ${metric.percentile}`;
+  }
+  return text(metric.agg);
+}
+
 function aggregateLine(metric: Json, source: string): string | null {
   if (metric.agg === "ratio") return ratioLine(metric);
   if (metric.agg === "calc") return calcLine(metric);
   if (metric.agg === "share") return shareLine(metric);
-  const agg = text(metric.agg);
+  const agg = aggregateName(metric);
   if (!agg) return null;
   const field = fieldName(metric.field);
   const alias = text(metric.alias);
@@ -159,7 +166,13 @@ export function formulaLines(intent: unknown): string[] {
   const metrics = objects(intent.metrics);
   const per = isObject(intent.per) ? stepOne(intent.per) : null;
   if (per) lines.push(per);
-  if (per || metrics.some((metric) => metric.agg === "median")) {
+  const outerGroups = objects(intent.group_by).flatMap((group) => {
+    const field = fieldName(group.field);
+    const grain = text(group.grain);
+    return field ? [grain ? `${field} (${grain})` : field] : [];
+  });
+  const groupScope = outerGroups.length ? ` for each ${outerGroups.join(" and ")}` : "";
+  if (per || metrics.some((metric) => metric.agg === "median" || metric.agg === "percentile")) {
     const exclusions = blankExclusions(intent.filters);
     if (exclusions) lines.push(exclusions);
   }
@@ -167,11 +180,14 @@ export function formulaLines(intent: unknown): string[] {
     if (metric.agg === "median") {
       const field = fieldName(metric.field);
       const scope = per ? " across those groups" : "";
-      if (field) lines.push(`Step 2: median of ${field}${scope} (the average of the two middle values when the count is even)`);
+      if (field) lines.push(`Step 2: median of ${field}${scope}${groupScope} (the average of the two middle values when the count is even)`);
+    } else if (metric.agg === "percentile") {
+      const formula = aggregateLine(metric, "rows");
+      if (formula) lines.push(`${per ? "Step 2: " : ""}${formula}${per ? " across those groups" : ""}${groupScope} (interpolated between adjacent sorted values)`);
     } else if (per) {
       const formula = aggregateLine(metric, "those groups");
       const scope = metric.field ? " across those groups" : "";
-      if (formula) lines.push(`Step 2: ${formula}${scope}`);
+      if (formula) lines.push(`Step 2: ${formula}${scope}${groupScope}`);
     } else if (metric.agg === "ratio") {
       const formula = ratioLine(metric);
       if (formula) lines.push(formula);
@@ -193,10 +209,12 @@ export function formulaLines(intent: unknown): string[] {
     if (!isObject(item)) continue;
     const dateField = text(item.date_field);
     const metric = isObject(item.metric) ? item.metric : {};
-    const agg = text(metric.agg);
+    const agg = aggregateName(metric);
     if (!dateField || !agg) continue;
     const name = text(item.alias) ?? "series";
-    const field = text(metric.field);
+    const field = metric.agg === "median" || metric.agg === "percentile"
+      ? fieldName(metric.field)
+      : text(metric.field);
     const what = field ? `${agg} of ${field}` : `${agg} of rows`;
     const own = Array.isArray(item.where) && item.where.length ? ", with its own conditions" : "";
     lines.push(`${name}: ${what}, by ${dateField}${own}`);

@@ -26,6 +26,7 @@ checks the two stages. The builder keeps the groups inside a common table expres
 in the read-only query. The model receives no intermediate or result rows.
 `ASKWELL_FEATURES_OFF` can disable `two_step` or `median` independently. Outer grouping,
 median by group or period, nested `per`, and percentiles other than median are out of scope.
+The second pass later added median and percentiles by group and outer grouping over `per`; see the README's second-pass section.
 
 ## Prediction
 

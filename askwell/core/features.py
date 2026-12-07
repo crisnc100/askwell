@@ -43,6 +43,8 @@ FEATURES: frozenset[str] = frozenset(
         "second_agree",
         "share",
         "rank_within",
+        "grouped_stats",
+        "per_group",
     }
 )
 Features = frozenset[str]
@@ -53,7 +55,7 @@ DEFAULT: Features = FEATURES - DEFAULT_OFF
 REGISTRY_FEATURES: Features = frozenset({"inferred_links", "numeric_text"})
 # The slots only the second pass fills.
 SECOND_PASS_SLOTS: Features = frozenset(
-    {"keep_zero", "metric_math", "computed3", "share", "rank_within"}
+    {"keep_zero", "metric_math", "computed3", "share", "rank_within", "grouped_stats", "per_group"}
 )
 # Every switch that changes what the second pass does.
 SECOND_PASS_SWITCHES: Features = SECOND_PASS_SLOTS | {"second_agree"}

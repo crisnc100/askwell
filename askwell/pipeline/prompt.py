@@ -469,7 +469,7 @@ def retry_messages(
 # describes everything interpret-v4 does, plus the slots of the full form. Its examples
 # are interpret-v4's (with agents returned by name, which the second pass's made-up
 # schema gives them), then one per new slot and one refusal at each new slot's edge.
-SECOND_PROMPT_VERSION = "interpret-second-v2"
+SECOND_PROMPT_VERSION = "interpret-second-v3"
 
 # interpret-v4's examples that return an agent, as the second prompt shows them: by its
 # name rather than its id, so a grouped or listed item reads as the thing it is.
@@ -636,6 +636,70 @@ SECOND_EXAMPLES: list[tuple[tuple[str, ...], str, dict[str, Any]]] = [
             "which the intent cannot express",
         },
     ),
+    (
+        ("grouped_stats",),
+        "For each ticket stage, show the 20th and 80th percentiles of minutes spent",
+        {
+            "intent_type": "grouped_summary",
+            "entity": "tickets",
+            "group_by": [{"field": "stage"}],
+            "metrics": [
+                {"agg": "percentile", "field": "minutes", "percentile": 20, "alias": "p20"},
+                {"agg": "percentile", "field": "minutes", "percentile": 80, "alias": "p80"},
+            ],
+        },
+    ),
+    (
+        ("grouped_stats", "two_step"),
+        "Take the 80th percentile of the 20th-percentile ticket times from each agent",
+        {
+            "intent_type": "unanswerable",
+            "unanswerable_reason": "it needs a percentile of percentiles; "
+            "per cannot compute a percentile",
+        },
+    ),
+    (
+        ("per_group", "two_step"),
+        "For every team, average the total ticket minutes recorded by each agent",
+        {
+            "intent_type": "grouped_summary",
+            "entity": "tickets",
+            "per": {
+                "group_by": [{"field": "agents.name"}],
+                "metrics": [{"agg": "sum", "field": "minutes", "alias": "agent_minutes"}],
+            },
+            "group_by": [{"field": "agents.team"}],
+            "metrics": [{"agg": "avg", "field": "agent_minutes", "alias": "avg_agent_minutes"}],
+        },
+    ),
+    (
+        ("per_group", "two_step"),
+        "Add up all minutes for each agent, then average those totals by ticket stage",
+        {
+            "intent_type": "unanswerable",
+            "unanswerable_reason": "ticket stage can vary within one agent's tickets, "
+            "so an agent's total does not belong to a single stage",
+        },
+    ),
+    (
+        ("per_group", "two_step"),
+        "Total minutes for each agent and month, take each agent's largest monthly total, "
+        "then average those results for each team",
+        {
+            "intent_type": "unanswerable",
+            "unanswerable_reason": "it needs three levels of grouping; "
+            "per cannot contain another per",
+        },
+    ),
+    (
+        ("per_group", "two_step"),
+        "Keep the five agents with the most ticket minutes, then average their totals by team",
+        {
+            "intent_type": "unanswerable",
+            "unanswerable_reason": "it needs ordering and a limit inside per "
+            "before the team averages",
+        },
+    ),
 ]
 
 _SECOND_TEXT: dict[str, tuple[str, str]] = {
@@ -689,6 +753,28 @@ apply to the rows it keeps.
 """,
         "top rows within each group",
     ),
+    "grouped_stats": (
+        """\
+- A percentile takes {"agg": "percentile", "field": <numeric field or expression>, \
+"percentile": <number strictly between 0 and 100>, "alias"}. Use a separate metric for \
+each requested percentile, with a separate alias. Use it in summary, grouped_summary, \
+or as a date_series metric; in an outer per metric use a numeric per alias as the field. \
+Blank group keys are excluded and null sample values are skipped. No percentile inside \
+per or in a ratio or calc, and no distinct or metric-level where on a percentile.
+""",
+        "percentiles other than the median, or median by group or period",
+    ),
+    "per_group": (
+        """\
+- Use grouped_summary with per to aggregate the per groups by a second set of fields. \
+Every outer group_by field must have one fixed value within each per group, for example \
+a field on the entity keyed by per.group_by. Refuse a field that can vary within the \
+per group. Blank keys at either level are excluded. Outer having, order_by and limit \
+apply after outer grouping. Do not put per, order_by or limit inside per, or use \
+rank_within with per.
+""",
+        "grouping the results of per",
+    ),
 }
 
 _TWO_FIELDS = "Exactly two fields; it does not nest."
@@ -703,10 +789,15 @@ _RANKS_OUT = "window functions (running totals, ranks within groups)"
 _RANKS_IN = "running totals"
 
 
+_PERCENTILES_OUT = ", percentiles other than the median"
+_GROUPED_PER = "per_group", "two_step"
+
+
 def second_system_prompt(features: Features = ALL) -> str:
     """The second pass's instructions: interpret-v4's, with the full form's slots that
     are switched on described and the rest named as out of reach."""
     described = ""
+    grouped_per = features.issuperset(_GROUPED_PER)
     for name, (text, _) in _FEATURE_TEXT.items():
         if name not in features:
             continue
@@ -714,21 +805,43 @@ def second_system_prompt(features: Features = ALL) -> str:
             text = _HAS_NAMED_LINK
         if name == "computed" and "computed3" in features:
             text = text.replace(_TWO_FIELDS, _THREE_FIELDS)
+        if name == "two_step" and grouped_per:
+            text = text.replace("in a summary when", "in a summary or grouped_summary when")
+            text = text.replace(
+                "No nesting per or using outer group_by, having, order_by or limit.",
+                "No nesting per. A summary with per takes no having, order_by or limit.",
+            )
+        if name == "two_step" and "grouped_stats" in features:
+            text = text.replace("or median if available", "median or percentile if available")
+        if name == "median" and "grouped_stats" in features:
+            text = """\
+- Use {"agg": "median", "field": <numeric field or expression>} in a summary, grouped_summary, \
+or as a date_series metric. With per, use the alias of a numeric per metric as the field. \
+Median skips nulls and, by group, excludes blank group keys. No median inside per or \
+in a ratio or calc, and no distinct or metric-level where on a median.
+"""
         described += text
     for name, (text, _) in _SECOND_TEXT.items():
-        if name not in features:
+        if name not in features or (name == "per_group" and not grouped_per):
             continue
         if name == "keep_zero" and "link_roles" in features:
             text = text.replace(
                 "that entity.", 'that entity. When two links lead back, name one as "entity@link".'
             )
+        if name == "grouped_stats" and "two_step" not in features:
+            text = text.replace("; in an outer per metric use a numeric per alias as the field", "")
         described += text
     off = [out for name, (_, out) in _FEATURE_TEXT.items() if name not in features]
-    off += [out for name, (_, out) in _SECOND_TEXT.items() if name not in features]
+    off += [
+        out
+        for name, (_, out) in _SECOND_TEXT.items()
+        if name not in features or (name == "per_group" and not grouped_per)
+    ]
     off += [out for name, out in _SECOND_OUT.items() if name not in features]
     always = _ALWAYS_OUT
     if "rank_within" in features:
         always = always.replace(_RANKS_OUT, _RANKS_IN)
+    always = always.replace(_PERCENTILES_OUT, "")
     out_of_reach = ", ".join([*off, always])
     examples = "".join(
         f"Q: {q}\nA: {json.dumps(_BY_NAME.get(q, intent))}\n"

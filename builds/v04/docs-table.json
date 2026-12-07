@@ -1,46 +1,197 @@
-{"rows":[
-{"behavior":"share of a group's total: slot, validation, refusals, SQL window, switch",
- "files":["askwell/core/intent.py","askwell/core/features.py","askwell/core/validate.py","askwell/core/sqlbuild.py"],
- "docs":[{"path":"README.md","claims":[
-  {"claim":"share takes of, within, as_percent, alias and is a metric of a grouped_summary","at":"askwell/core/validate.py:1530"},
-  {"claim":"of must be a count or sum that is not distinct","at":"askwell/core/validate.py:1572"},
-  {"claim":"within must leave out at least one group field or every share is 1 (share_misuse)","at":"askwell/core/validate.py:1583"},
-  {"claim":"a total of 0 gives NULL; times 100 with as_percent; empty within totals all rows","at":"askwell/core/sqlbuild.py:643"},
-  {"claim":"the total is a window over the grouped rows, so it covers every group the filters keep, before having","at":"askwell/core/sqlbuild.py:1050"},
-  {"claim":"a share cannot feed a calc or a ratio","at":"askwell/core/validate.py:1833"},
-  {"claim":"a share is sortable and usable in having (both use metric labels)","at":"askwell/core/validate.py:1944"},
-  {"claim":"the slot has its own switch, share","at":"askwell/core/features.py:55"},
-  {"claim":"a name grouped beside its entity's key brings the key into within","at":"askwell/core/validate.py:1593"}]}]},
-{"behavior":"top N within each group: slot, validation, refusals, ranking window, switch",
- "files":["askwell/core/intent.py","askwell/core/features.py","askwell/core/validate.py","askwell/core/sqlbuild.py"],
- "docs":[{"path":"README.md","claims":[
-  {"claim":"rank_within takes within, order_by, limit","at":"askwell/core/intent.py:196"},
-  {"claim":"within names some group fields, not all; order_by names metrics or the other groups, never a share","at":"askwell/core/validate.py:1665"},
-  {"claim":"refused with having (rank_misuse)","at":"askwell/core/validate.py:1651"},
-  {"claim":"does not apply to a date_series","at":"askwell/core/validate.py:847"},
-  {"claim":"never a share in order_by","at":"askwell/core/validate.py:1696"},
-  {"claim":"windows are built before having, the cut, ORDER BY and LIMIT","at":"askwell/core/sqlbuild.py:1050"},
-  {"claim":"top-level order_by and limit apply to the rows it keeps","at":"askwell/core/sqlbuild.py:1149"},
-  {"claim":"switch rank_within","at":"askwell/core/features.py:55"}]}]},
-{"behavior":"the two tie flags, tie order, and the notes the pages show",
- "files":["askwell/core/executor.py","askwell/core/sqlbuild.py","askwell/pipeline/service.py","web/src/api.ts","web/src/front.ts","web/src/main.ts","web/src/trace.ts"],
- "docs":[{"path":"README.md","claims":[
-  {"claim":"tied_within_group means a rank_within group's cut fell inside a tie","at":"askwell/core/executor.py:73"},
-  {"claim":"the flag is computed only for a plan with a ranking","at":"askwell/core/executor.py:210"},
-  {"claim":"ties are ordered by the group columns, the key, or every selected value on a keyless table","at":"askwell/core/sqlbuild.py:1062"},
-  {"claim":"the pages show one note per flag set","at":"web/src/trace.ts:88"},
-  {"claim":"both flags are in the answer and clarification options","at":"askwell/pipeline/service.py:278"}]}]},
-{"behavior":"second prompt interpret-second-v2 and its replay keys",
- "files":["askwell/pipeline/prompt.py","askwell/pipeline/service.py"],
- "docs":[{"path":"README.md","claims":[{"claim":"the second pass asks with interpret-second-v2","at":"askwell/pipeline/prompt.py:472"}]},
-  {"path":"docs/rerecord.md","claims":[{"claim":"requests use interpret-second-v2, and +trialN from the second trial","at":"askwell/pipeline/service.py:590"}]}]},
-{"behavior":"plain-words description of a share and a ranking in the confirm and trace views",
- "files":["askwell/pipeline/describe.py","web/src/front.ts","web/src/trace.ts"],
- "none":"user-visible wording the pages show; the README names the notes, and the wording is read from the code and its tests"},
-{"behavior":"error codes share_misuse and rank_misuse",
- "files":["askwell/core/validate.py"],
- "docs":[{"path":"README.md","claims":[{"claim":"the second pass's slots add share_misuse and rank_misuse","at":"askwell/core/validate.py:104"}]}]},
-{"behavior":"gate result",
- "files":["askwell/pipeline/prompt.py"],
- "docs":[{"path":"README.md","claims":[{"claim":"70 of 96 right, 9/215 (4.2%) wrong among answered, recall 72/72, second pass 22 right of 23 answered, h3-058 the one wrong; seen 41/43, 4/126","at":"builds/v04/gate-pr4.md:21"}]}]}
-]}
+{
+  "rows": [
+    {
+      "behavior": "percentile metric and median/percentile per group or period: slot, validation, refusals, hand-built SQL, switch",
+      "files": [
+        "askwell/core/intent.py",
+        "askwell/core/features.py",
+        "askwell/core/validate.py",
+        "askwell/core/sqlbuild.py"
+      ],
+      "docs": [
+        {
+          "path": "README.md",
+          "claims": [
+            {
+              "claim": "percentile is a metric agg with a percentile strictly between 0 and 100",
+              "at": "askwell/core/intent.py:163"
+            },
+            {
+              "claim": "grouped_stats has its own switch and is a second-pass slot",
+              "at": "askwell/core/features.py:46"
+            },
+            {
+              "claim": "with grouped_stats off a percentile is refused as feature_off",
+              "at": "askwell/core/validate.py:1329"
+            },
+            {
+              "claim": "percentile with distinct, where, related or calc fields is refused as percentile_misuse; refused inside per",
+              "at": "askwell/core/validate.py:1331"
+            },
+            {
+              "claim": "a ratio or calc cannot use a percentile",
+              "at": "askwell/core/validate.py:1949"
+            },
+            {
+              "claim": "median is allowed beyond an ungrouped summary when grouped_stats is on",
+              "at": "askwell/core/validate.py:1358"
+            },
+            {
+              "claim": "percentile and median work in a date_series",
+              "at": "askwell/core/sqlbuild.py:872"
+            },
+            {
+              "claim": "percentile interpolates linearly like percentile_cont, built by hand; 50 uses the median's formula",
+              "at": "askwell/core/sqlbuild.py:586"
+            },
+            {
+              "claim": "percentile_misuse is an ErrorCode",
+              "at": "askwell/core/validate.py:99"
+            }
+          ]
+        },
+        {
+          "path": "docs/adr/ADR-009-two-step-median.md",
+          "claims": [
+            {
+              "claim": "the second pass later added median/percentiles by group (pointer line only)",
+              "at": "askwell/core/features.py:46"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "behavior": "outer grouping over a per stage (per_group): shape check, fixed-field rule, refusals, switch",
+      "files": [
+        "askwell/core/features.py",
+        "askwell/core/validate.py",
+        "askwell/core/sqlbuild.py"
+      ],
+      "docs": [
+        {
+          "path": "README.md",
+          "claims": [
+            {
+              "claim": "a grouped_summary may take per and an outer group_by when per_group is on; rank_within is refused",
+              "at": "askwell/core/validate.py:795"
+            },
+            {
+              "claim": "other shapes still need a summary with no outer group_by, having, order_by or limit",
+              "at": "askwell/core/validate.py:800"
+            },
+            {
+              "claim": "outer group fields must be fixed within each per group (per group field, key, or many-to-one link from one) or per_misuse",
+              "at": "askwell/core/validate.py:1881"
+            },
+            {
+              "claim": "an outer metric may be a percentile of a per metric; per cannot hold a per (PerStage has no per field)",
+              "at": "askwell/core/validate.py:1861"
+            },
+            {
+              "claim": "statistics over the per CTE use the same builder",
+              "at": "askwell/core/sqlbuild.py:1012"
+            },
+            {
+              "claim": "per_group has its own switch",
+              "at": "askwell/core/features.py:47"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "behavior": "two fills agree: rows compared in order only when both fills sort or either is a date_series, on second-pass and first-pass paths",
+      "files": [
+        "askwell/pipeline/service.py"
+      ],
+      "docs": [
+        {
+          "path": "README.md",
+          "claims": [
+            {
+              "claim": "in order only when both plans sort or either is a date_series, otherwise as a multiset",
+              "at": "askwell/pipeline/service.py:181"
+            },
+            {
+              "claim": "the second-pass agreement uses the same rule",
+              "at": "askwell/pipeline/service.py:795"
+            },
+            {
+              "claim": "the first-pass agreement uses the same rule",
+              "at": "askwell/pipeline/service.py:1085"
+            },
+            {
+              "claim": "ordered compare is list equality, unordered compares sorted rows",
+              "at": "askwell/pipeline/service.py:216"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "behavior": "second prompt interpret-second-v3 with examples and refusals for both slots",
+      "files": [
+        "askwell/pipeline/prompt.py"
+      ],
+      "docs": [
+        {
+          "path": "README.md",
+          "claims": [
+            {
+              "claim": "the second pass asks with interpret-second-v3",
+              "at": "askwell/pipeline/prompt.py:472"
+            }
+          ]
+        },
+        {
+          "path": "docs/rerecord.md",
+          "claims": [
+            {
+              "claim": "second-pass replay keys use prompt version interpret-second-v3",
+              "at": "askwell/pipeline/prompt.py:472"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "behavior": "the PR 5 gate result",
+      "files": [
+        "builds/v04/gate-pr5.md",
+        "evals/reports/v04-pr5b-on.md",
+        "evals/reports/v04-pr5b-seen-on.md"
+      ],
+      "docs": [
+        {
+          "path": "README.md",
+          "claims": [
+            {
+              "claim": "73 of 96 right, wrong among answered 10/226 (4.4%), refusal recall 72/72, second pass 36 answered 33 right, h3-058 wrong in 3",
+              "at": "builds/v04/gate-pr5.md:12"
+            },
+            {
+              "claim": "seen questions 41/43, wrong among answered 2/126",
+              "at": "builds/v04/gate-pr5.md:22"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "behavior": "plain-words description of percentiles in the two-readings text",
+      "files": [
+        "askwell/pipeline/describe.py"
+      ],
+      "none": "user-facing wording only; no doc describes it"
+    },
+    {
+      "behavior": "plain words for percentiles and per/outer grouping in the trace and front pages",
+      "files": [
+        "web/src/front.ts",
+        "web/src/trace.ts"
+      ],
+      "none": "UI wording only; the README does not list page text"
+    }
+  ]
+}

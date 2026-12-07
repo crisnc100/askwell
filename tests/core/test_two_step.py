@@ -157,7 +157,8 @@ def test_median_can_read_computed_and_duration_fields(engine: Engine, orders: Re
 )
 def test_median_refusals(orders: Registry, overrides: dict[str, Any], code: str) -> None:
     intent: dict[str, Any] = {"metrics": [MEDIAN], **overrides}
-    result = _validate(orders, **intent)
+    features = ALL - {"grouped_stats"} if intent.get("intent_type") else ALL
+    result = _validate(orders, features=features, **intent)
     assert result.plan is None
     assert code in result.codes
 

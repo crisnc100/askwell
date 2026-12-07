@@ -92,6 +92,34 @@ def test_two_fills_that_agree_answer(
     assert row["sql"] == result.sql
 
 
+@pytest.mark.parametrize("second_ids", [[1, 2], [1, 3]], ids=["same_rows", "different_rows"])
+def test_second_agreement_with_only_one_ordered_fill(
+    settings: Settings,
+    fieldservice_config: dict[str, SchemaConfig],
+    audit_engine: Engine,
+    second_ids: list[int],
+) -> None:
+    fill = {"intent_type": "row_list", "entity": "customers", "select": ["id"]}
+    ordered = {
+        **fill,
+        "filters": [{"field": "id", "op": "in", "values": [1, 2]}],
+        "order_by": [{"target": "id", "direction": "desc"}],
+    }
+    unordered = {**fill, "filters": [{"field": "id", "op": "in", "values": second_ids}]}
+    gateway = TwoFillGateway([REFUSE], [ordered], [unordered])
+    result = _service(_on(settings), fieldservice_config, gateway, audit_engine).ask(
+        "fieldservice", "List customer IDs 1 and 2."
+    )
+    assert gateway.second_fills() == [1, 2]
+    assert result.clarification is None
+    if second_ids == [1, 2]:
+        assert result.refusal is None
+        assert result.rows == [[2], [1]]
+    else:
+        assert result.refusal == FIRST_REASON
+        assert result.validation["second_pass"]["disagreed"] is True
+
+
 @pytest.mark.parametrize(
     ("fill1", "fill2", "mark"),
     [

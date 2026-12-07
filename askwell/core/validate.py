@@ -96,6 +96,7 @@ ErrorCode = Literal[
     "has_link",
     "vs_aggregate_scope",
     "median_misuse",
+    "percentile_misuse",
     "per_misuse",
     "calc_shape",
     "calc_ref",
@@ -247,6 +248,7 @@ class PlanMetric:
     # rows make up its total (none: all rows).
     of: str | None = None
     within: tuple[str, ...] = ()
+    percentile: float | None = None
 
 
 @dataclass(frozen=True)
@@ -790,7 +792,11 @@ class _Validator:
             if "two_step" not in self.features:
                 self.fail("feature_off", "per", "two-step summaries are switched off")
                 return False
-            if (
+            if intent.intent_type == "grouped_summary" and "per_group" in self.features:
+                if intent.rank_within is not None:
+                    self.fail("per_misuse", "per", "grouped per takes no rank_within")
+                    return False
+            elif (
                 intent.intent_type != "summary"
                 or intent.group_by
                 or intent.having
@@ -1299,7 +1305,10 @@ class _Validator:
         if resolved is None:
             return False, None
         rfield, fdef = resolved
-        if metric.agg in ("sum", "avg", "median") and rfield.type not in NUMERIC_TYPES:
+        if (
+            metric.agg in ("sum", "avg", "median", "percentile")
+            and rfield.type not in NUMERIC_TYPES
+        ):
             self.fail("aggregate_type", loc, f"{metric.agg} needs a numeric field")
             return False, None
         if metric.agg in ("min", "max") and rfield.type not in _ORDERABLE:
@@ -1310,11 +1319,45 @@ class _Validator:
             return False, None
         return True, rfield
 
+    def check_percentile(self, metric: Metric, loc: str) -> bool:
+        if metric.agg != "percentile":
+            if metric.percentile is not None:
+                self.fail("percentile_misuse", loc, "percentile belongs to agg percentile")
+                return False
+            return True
+        if "grouped_stats" not in self.features:
+            self.fail("feature_off", loc, "percentiles are switched off")
+            return False
+        if loc.startswith("per.metrics"):
+            self.fail("percentile_misuse", loc, "percentile cannot be used inside per")
+            return False
+        if (
+            metric.percentile is None
+            or metric.distinct
+            or metric.where
+            or metric.related is not None
+            or metric.op is not None
+            or metric.left is not None
+            or metric.right is not None
+            or metric.of is not None
+            or metric.within is not None
+            or metric.numerator is not None
+            or metric.denominator is not None
+            or metric.as_percent
+        ):
+            self.fail(
+                "percentile_misuse", loc, "a percentile takes percentile, field and alias only"
+            )
+            return False
+        return True
+
     def check_median(self, metric: Metric, loc: str) -> bool:
         if "median" not in self.features:
             self.fail("feature_off", loc, "median is switched off")
             return False
-        if self.intent.intent_type != "summary" or self.intent.group_by:
+        if "grouped_stats" not in self.features and (
+            self.intent.intent_type != "summary" or self.intent.group_by
+        ):
             self.fail("median_misuse", loc, "median is only available as an ungrouped summary")
             return False
         if metric.distinct or metric.where:
@@ -1344,7 +1387,9 @@ class _Validator:
                 or series.alias is None
             ):
                 continue  # series_shape already says why
-            ok, rfield = self.metric_field(series.metric, f"{loc}.metric")
+            if not self.check_percentile(metric, f"{loc}.metric"):
+                continue
+            ok, rfield = self.metric_field(metric, f"{loc}.metric")
             resolved = self.resolve(series.date_field, f"{loc}.date_field")
             conditions = [
                 self.check_condition(cond, f"{loc}.where[{i}]")
@@ -1379,7 +1424,9 @@ class _Validator:
                     continue
                 own += _period_predicates(date_field, period)
             distinct = metric.distinct or metric.agg == "count_distinct"
-            plan_metric = PlanMetric(label, metric.agg, rfield, distinct)
+            plan_metric = PlanMetric(
+                label, metric.agg, rfield, distinct, percentile=metric.percentile
+            )
             out.append(PlanSeries(label, plan_metric, date_field, tuple(own)))
         return out
 
@@ -1401,6 +1448,8 @@ class _Validator:
             related: PlanRelated | None = None
             calc = metric.op is not None or metric.left is not None or metric.right is not None
             share = metric.agg == "share" or metric.of is not None or metric.within is not None
+            if not self.check_percentile(metric, loc):
+                continue
             if per is not None:
                 if not self.check_outer_metric(metric, loc, per):
                     continue
@@ -1498,6 +1547,7 @@ class _Validator:
                     metric.right,
                     metric.of,
                     tuple(metric.within or ()),
+                    metric.percentile,
                 )
             )
         return self._check_ratio_refs(out, location)
@@ -1808,7 +1858,7 @@ class _Validator:
             return False
         if metric.agg == "count" and metric.field is None:
             return True
-        if metric.agg not in {"sum", "avg", "min", "max", "median"} or not isinstance(
+        if metric.agg not in {"sum", "avg", "min", "max", "median", "percentile"} or not isinstance(
             metric.field, str
         ):
             self.fail("per_misuse", loc, "count groups or summarize a numeric per metric alias")
@@ -1827,6 +1877,53 @@ class _Validator:
         metrics = self.check_metrics(per.metrics, _group_labels(groups), "per.metrics")
         having = self.check_having(per.having, metrics, "per.having")
         return PlanPer(tuple(groups), tuple(metrics), tuple(having))
+
+    def check_per_groups(self, per: PlanPer, outer: Sequence[PlanGroup]) -> None:
+        """A raw grouping field fixes that value. A complete entity key or the source
+        column of a many-to-one link also fixes fields reached along that join path."""
+        inner_fields = [
+            field
+            for group in per.group_by
+            if group.grain is None
+            for field in (group.field, group.key)
+            if field is not None
+        ]
+        # A converted value can combine distinct stored keys, such as two timestamp
+        # spellings of one instant. Only unconverted values prove a raw key fixed.
+        raw = {
+            (field.alias, field.column)
+            for field in inner_fields
+            if not field.text_number and field.type != "datetime"
+        }
+        fixed: set[str] = set()
+        for rfield in inner_fields:
+            key = self._key_of(rfield.entity, rfield.alias, rfield.is_base, rfield.link)
+            if key and all((part.alias, part.column) in raw for part in key):
+                fixed.add(rfield.alias)
+        for join in self.joins:
+            if join.parent_alias in fixed or (join.parent_alias, join.parent_column) in raw:
+                fixed.add(join.alias)
+
+        grouped = {(group.field.alias, group.field.name, group.grain) for group in per.group_by}
+        for group in outer:
+            rfield = group.field
+            value_fixed = (
+                rfield.alias in fixed
+                or (rfield.alias, rfield.column) in raw
+                or (rfield.alias, rfield.name, None) in grouped
+                or (rfield.alias, rfield.name, group.grain) in grouped
+            )
+            key_fixed = (
+                group.key is None
+                or group.key.alias in fixed
+                or (group.key.alias, group.key.column) in raw
+            )
+            if not (value_fixed and key_fixed):
+                self.fail(
+                    "per_misuse",
+                    "group_by",
+                    f"{group.label} is not fixed within each per group; it could split the group",
+                )
 
     def _check_ratio_refs(self, metrics: list[PlanMetric], location: str) -> list[PlanMetric]:
         """Both parts must be other, non-ratio metrics of this intent, so a ratio is
@@ -1847,6 +1944,13 @@ class _Validator:
                 if any(plain[r or ""].agg == "median" for r in parts):
                     self.fail(
                         "median_misuse", f"{location}.{metric.label}", "a ratio cannot use a median"
+                    )
+                    continue
+                if any(plain[r or ""].agg == "percentile" for r in parts):
+                    self.fail(
+                        "percentile_misuse",
+                        f"{location}.{metric.label}",
+                        "a ratio cannot use a percentile",
                     )
                     continue
                 # min or max of a date is a date: dividing it errors on Postgres and
@@ -1874,6 +1978,9 @@ class _Validator:
         bad = [r for r in parts if r not in plain or plain[r].agg == "calc"]
         if bad:
             self.fail("calc_ref", loc, f"{bad[0]!r} is not a plain metric of this intent")
+            return False
+        if any(plain[r].agg == "percentile" for r in parts):
+            self.fail("percentile_misuse", loc, "a calc cannot use a percentile")
             return False
         if any(plain[r].agg == "median" for r in parts):
             self.fail("median_misuse", loc, "a calc cannot use a median")
@@ -2068,6 +2175,8 @@ class _Validator:
         select = [rfield for _, rfield in selected]
         groups = self.check_group_by(self.intent.group_by)
         per = self.check_per(self.intent.per) if self.intent.per is not None else None
+        if per is not None and groups:
+            self.check_per_groups(per, groups)
         metrics = self.check_metrics(self.intent.metrics, _group_labels(groups), per=per)
         metrics = self._check_shares(metrics, groups)
         rank = (
