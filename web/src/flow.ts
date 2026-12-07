@@ -247,16 +247,26 @@ function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
+const DATE = /^\d{4}-\d{2}-\d{2}/;
+
+// A relative range is shown with the dates code worked out only when nothing else on
+// the form can have put a date in the query: no series, no two-step grouping, no other
+// relative period and no date written on the form itself, and exactly one start and
+// one end among the values. Otherwise a date could belong to another filter.
 function dateLines(answer: Answer): string[] {
   const intent = answer.intent;
-  const range = isObject(intent) && isObject(intent.date_range) ? intent.date_range : null;
-  const relative = range ? text(range.relative) : null;
+  if (!isObject(intent) || !isObject(intent.date_range)) return [];
+  const range = intent.date_range;
+  const relative = text(range.relative);
+  if (!relative || list(intent.series).length || intent.per !== undefined) return [];
+  const rest = JSON.stringify({ ...intent, date_range: undefined });
+  if (/"relative"/.test(rest) || /"\d{4}-\d{2}-\d{2}/.test(rest)) return [];
   const dates = Object.values(answer.params ?? {}).filter(
-    (value): value is string => typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value),
+    (value): value is string => typeof value === "string" && DATE.test(value),
   );
-  if (!relative || !dates.length) return [];
-  const span = relative.replace(/_/g, " ").replace(/\bn\b/, String(range?.n ?? "n"));
-  return [`“${span}” became ${dates.map((d) => d.replace("T", " ")).join(" to ")}`];
+  if (dates.length !== 2 || dates[0] >= dates[1]) return [];
+  const span = relative.replace(/_/g, " ").replace(/\bn\b/, String(range.n ?? "n"));
+  return [`“${span}” became ${dates[0].replace("T", " ")} to ${dates[1].replace("T", " ")}`];
 }
 
 export function flowSteps(answer: Answer, brief: Brief | null = null): Step[] {

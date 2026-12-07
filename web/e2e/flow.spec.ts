@@ -201,7 +201,35 @@ const CLARIFIED = {
   },
 };
 
+// Two answers whose dates cannot all be tied to the relative range: a series of two
+// periods, and a range beside a filter that brings its own date.
+const DATED_SERIES = {
+  ...DATED,
+  question: "Per month this year, invoices issued next to invoices paid",
+  intent: {
+    ...DATED.intent,
+    series: [
+      { metric: { agg: "count" }, date_field: "issued_at", alias: "issued" },
+      { metric: { agg: "count" }, date_field: "paid_at", alias: "paid" },
+    ],
+  },
+  params: {
+    param_1: "2026-01-01T00:00:00",
+    param_2: "2027-01-01T00:00:00",
+    param_3: "2026-01-01T00:00:00",
+    param_4: "2027-01-01T00:00:00",
+  },
+};
+const DATED_FILTER = {
+  ...DATED,
+  question: "Invoices issued last month that were due after New Year",
+  intent: { ...DATED.intent, filters: [{ field: "due_at", op: "gt", value: "2026-01-01" }] },
+  params: { param_1: "2026-11-01T00:00:00", param_2: "2026-12-01T00:00:00", param_3: "2026-01-01" },
+};
+
 const EXTRA: Record<string, unknown> = {
+  [DATED_SERIES.question]: DATED_SERIES,
+  [DATED_FILTER.question]: DATED_FILTER,
   [CLARIFIED.question]: CLARIFIED,
   [UNREADABLE.question as string]: UNREADABLE,
   [DATED.question]: DATED,
@@ -706,4 +734,14 @@ test("with reduced motion next step never scrolls the page", async ({ page }) =>
   await expect(visibleSteps(page)).toHaveCount(7);
   await page.waitForTimeout(500);
   expect(await page.evaluate(() => window.scrollY)).toBe(before);
+});
+
+test("resolved dates are shown only when they can be tied to the relative range", async ({ page }) => {
+  await demo(page);
+  for (const question of [DATED_SERIES.question, DATED_FILTER.question]) {
+    await askAndOpen(page, question);
+    await expect(page.locator("#flow-of")).toContainText(question);
+    await expect(page.locator("#flow-steps")).toContainText("Builds the SQL");
+    await expect(page.locator("#flow-steps")).not.toContainText("Dates worked out by code");
+  }
 });
