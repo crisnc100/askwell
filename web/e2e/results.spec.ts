@@ -31,6 +31,7 @@ test("the results page renders every schema of every committed report", async ({
     page.locator("#reports").getByRole("heading", { level: 3, name: "Benchmark results: v04-final-on", exact: true }),
   ).toBeVisible();
   await expect(page.getByRole("note")).toHaveText("Measured with a real model.");
+  await expect(page.locator('#reports section.schema[data-schema="fieldservice"]')).toHaveCount(1);
   // The v0.3 held-out report, named, still shows its fieldservice floor not met.
   await page.goto("/results/?report=v03-holdout");
   await expect(page.locator('section.schema[data-schema="fieldservice"] .floor')).toContainText(

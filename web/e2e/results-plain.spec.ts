@@ -41,27 +41,42 @@ test("the three plain answers render with the measured numbers", async ({ page }
   const missed = [...outcomes.values()].filter((o) => o.length >= 2);
   expect(missed.length).toBe(rightNow.of - rightNow.n);
   const refusedMost = missed.filter((o) => o.filter((x) => x === "refused").length * 2 > o.length).length;
-  await expect(rightLine.locator(".means")).toContainText(
-    `Of the ${missed.length} it missed, it said it couldn't answer ${refusedMost}, rather than guess.`,
+  // The misses turned down in every trial are a subset of those turned down in most.
+  const refusedAll = missed.filter((o) => o.length === now.trials && o.every((x) => x === "refused")).length;
+  expect(refusedAll).toBeGreaterThan(0);
+  expect(refusedAll).toBeLessThanOrEqual(refusedMost);
+  await expect(rightLine.locator(".means")).toHaveText(
+    `About level with letting the AI write the SQL itself (${right(now, "oneshot").n} of ${right(now, "oneshot").of}). ` +
+      `Of the ${missed.length} it missed, it said it couldn't answer ${refusedMost}, rather than guess.`,
   );
-  await expect(rightLine.locator(".means")).toContainText(
-    `letting the AI write the SQL itself (${right(now, "oneshot").n} of ${right(now, "oneshot").of})`,
-  );
+  await expect(page.locator("#breakdown")).toContainText(`said it couldn't answer ${refusedMost}, and was wrong on`);
 
   const wrongLine = page.locator('.line[data-line="wrong"]');
   await expect(wrongLine.locator(".figure strong")).toHaveText(`About ${oneIn(wrong)}`);
-  await expect(wrongLine).toContainText(`down from ${oneIn(askwell(before).wrong_answer_rate_given_answered)} before`);
+  await expect(wrongLine.locator(".figure > span")).toHaveText(
+    `answers it gave was wrong (${(wrong.rate * 100).toFixed(1)}%), down from ${oneIn(askwell(before).wrong_answer_rate_given_answered)} before.`,
+  );
 
   const unsureLine = page.locator('.line[data-line="unsure"]');
   await expect(unsureLine.locator(".figure strong")).toHaveText(`All ${refused.of / now.trials}`);
   await expect(unsureLine).toContainText(`in all ${now.trials} runs`);
   await expect(unsureLine.locator(".means")).toContainText("private fields such as passwords");
 
-  await expect(wrongLine.locator(".means")).toContainText(`about ${oneIn(direct.wrong_answer_rate_given_answered)}`);
-  const compare = page.locator("#compare");
-  await expect(compare.locator('.chart[data-chart="right"] [data-bar="direct"] .bar-value')).toHaveText(
-    `${right(now, "oneshot").n}`,
+  await expect(wrongLine.locator(".means")).toHaveText(
+    `Letting the AI write the SQL itself: about ${oneIn(direct.wrong_answer_rate_given_answered)}. Every answer shows the SQL behind it, so a wrong one can be checked.`,
   );
+  const compare = page.locator("#compare");
+  const pctOf = (r: Rate) => `${(r.rate * 100).toFixed(1)}%`;
+  await expect(compare.locator(".prose").first()).toContainText(
+    `But ${pctOf(direct.wrong_answer_rate_given_answered)} of the answers it gave were wrong, against Askwell's ${pctOf(wrong)}, ` +
+      `and ${direct.coverage.n - direct.wrong_answer_rate_given_answered.of} of its queries failed to run.`,
+  );
+  const rightChart = compare.locator('.chart[data-chart="right"]');
+  await expect(rightChart.locator("figcaption p")).toHaveText(
+    `of the ${right(now, "oneshot").of} it could answer, right in most of ${now.trials} runs`,
+  );
+  await expect(rightChart.locator('[data-bar="direct"]')).toHaveAttribute("data-value", `${right(now, "oneshot").n}`);
+  await expect(rightChart.locator('[data-bar="direct"] .bar-value')).toHaveText(`${right(now, "oneshot").n}`);
   await expect(compare.locator('.chart[data-chart="wrong"] [data-bar="direct"] .bar-value')).toHaveText(
     `${(direct.wrong_answer_rate_given_answered.rate * 100).toFixed(1)}%`,
   );
