@@ -85,6 +85,7 @@
               </div>
             </li>
           </ol>
+          <button type="button" class="flow-open" id="flow-open" aria-expanded="false" aria-controls="flow" hidden>See the flow in action</button>
           <p class="slip-error" id="slip-error" role="alert" hidden></p>
           <p class="visually-hidden" id="announce" aria-live="polite"></p>
         </div>
@@ -116,6 +117,42 @@
             category columns such as invoice status.
           </p>
         </div>
+      </section>
+
+      <section class="flow" id="flow" aria-labelledby="flow-title" hidden>
+        <div class="flow-head">
+          <h2 id="flow-title" tabindex="-1">The flow, step by step</h2>
+          <p class="flow-of">Replaying <span id="flow-of"></span></p>
+          <p class="flow-lede">
+            A replay of what just happened to this question, read from the answer above. Nothing
+            is asked again. The AI only fills in the form; plain code checks it, builds the SQL
+            and runs it. The AI never sees the rows.
+          </p>
+        </div>
+        <div class="flow-dock">
+          <figure class="flow-map" aria-labelledby="flow-map-title">
+            <figcaption class="flow-map-cap">
+              <span class="label" id="flow-map-title">The parts of an ask</span>
+              <span class="flow-map-hint">The lit part is the one at work in the step below.</span>
+            </figcaption>
+            <div class="flow-map-body" id="flow-map"></div>
+            <p class="flow-map-short">The AI gets the question and the names, and sends back a filled form. Rows never reach it.</p>
+          </figure>
+          <div class="flow-controls" role="group" aria-label="Replay controls">
+            <button type="button" class="flow-button is-primary" id="flow-play">Play</button>
+            <button type="button" class="flow-button" id="flow-next">Next step</button>
+            <button type="button" class="flow-button" id="flow-all">Show all</button>
+            <output class="flow-position" id="flow-position"></output>
+            <button type="button" class="flow-close" id="flow-close">Close</button>
+            <span class="flow-now" id="flow-now" aria-hidden="true"></span>
+          </div>
+        </div>
+        <div class="flow-lanes" aria-hidden="true">
+          <p class="label lane-code">Plain code</p>
+          <p class="label lane-ai">The AI</p>
+        </div>
+        <ol class="flow-steps" id="flow-steps"></ol>
+        <p class="visually-hidden" id="flow-announce" aria-live="polite"></p>
       </section>
 
       <section class="how" id="how" aria-labelledby="how-title">

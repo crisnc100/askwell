@@ -1,0 +1,39 @@
+{
+  "rows": [
+    {
+      "behavior": "See the flow in action: after an answer shows on the front page, a control replays the returned answer step by step",
+      "files": [
+        "web/index.html",
+        "web/src/flow.ts",
+        "web/src/flow.css",
+        "web/src/front.ts"
+      ],
+      "docs": [
+        {
+          "path": "README.md",
+          "claims": [
+            {
+              "claim": "/ is the front page with one recorded answer",
+              "at": "web/src/front.ts:369"
+            },
+            {
+              "claim": "the See the flow in action control appears under an answer",
+              "at": "web/src/front.ts:294"
+            },
+            {
+              "claim": "the replay is built only from the answer itself",
+              "at": "web/src/flow.ts:7"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "behavior": "Form and SQL readers moved to a module shared by the slip and the replay",
+      "files": [
+        "web/src/form-text.ts"
+      ],
+      "none": "internal refactor; the file header comment already says who shares it and no user-facing doc describes it"
+    }
+  ]
+}
