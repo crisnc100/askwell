@@ -129,7 +129,10 @@ any other (the spike always uses OpenRouter).
 ## Your data
 
 [Try it](#try-it) walks through the five steps at `/try/`; `/` is the front page,
-with one recorded answer. A workspace link looks like
+with one recorded answer. Under an answer there, "See the flow in action" replays what
+happened to that question step by step, read from the answer itself. "What the AI can see"
+lets a visitor switch demo tables and fields off before asking; the server enforces the choice
+([the API](#asking-from-the-command-line-and-the-api)). A workspace link looks like
 `/try/#ws=<id>`; older `/#ws=<id>` links forward to it. To work on the pages, run
 `npm run dev` in `web/` beside the server on port 8000; it proxies `/api`, `/schemas`
 and `/ask` to the server. More on each:
@@ -206,6 +209,16 @@ curl -s localhost:8000/ask -H 'content-type: application/json' \
 questions. They are examples the current model answers; `/results/` has its measured
 accuracy. In replay mode only those examples have recorded answers; any other question
 gets a 409 (the CLI exits with code 4).
+
+`/ask` also takes an optional `hidden` list for the schemas in `config/schemas.yaml`, such as the demo (workspace asks do not take it): names of tables
+(`invoices`) and fields (`invoices.status`) to keep from the model for that one ask. The
+ask runs against a copy of the registry without them, so a question about a hidden name
+is refused like any other question the registry cannot express. The list holds at most 64
+names, each a table or `table.field` in lowercase slug form, none twice. A name that is not a
+table or field, a field the registry already hides, or an ID or link column (primary keys
+and both ends of every relationship, which go only with their table) gets a 422 before any
+model call. A table left on with every field off can still count its rows. The response
+echoes the applied list as `hidden`, and the ask's audit row records it.
 
 Each question goes through the same steps. The model makes one call (two with `agree`, and more after a refusal with `second_pass`,
 see [Intents, validation and SQL](#intents-validation-and-sql)) and returns an

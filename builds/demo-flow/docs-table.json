@@ -1,0 +1,52 @@
+{
+  "rows": [
+    {
+      "behavior": "What the AI can see panel: switch demo tables and fields off, locked and never-shown columns, choice kept in the browser, sent only when something is off, stale answers marked",
+      "files": ["web/index.html", "web/src/see.ts", "web/src/see.css", "web/src/front.ts", "web/src/api.ts", "web/src/demo-locked.json"],
+      "docs": [
+        {
+          "path": "README.md",
+          "claims": [
+            {"claim": "the panel lets a visitor switch demo tables and fields off before asking", "at": "web/src/see.ts:155"},
+            {"claim": "ID and link columns are locked and go only with their table", "at": "web/src/demo-locked.json:2"}
+          ]
+        }
+      ]
+    },
+    {
+      "behavior": "/ask accepts an optional hidden list, validated with a 422 before any model call, echoed in the response",
+      "files": ["askwell/api.py", "askwell/core/hiding.py"],
+      "docs": [
+        {
+          "path": "README.md",
+          "claims": [
+            {"claim": "at most 64 names, slug pattern, none twice", "at": "askwell/api.py:41"},
+            {"claim": "an unknown table or field is refused", "at": "askwell/core/hiding.py:48"},
+            {"claim": "ID and link columns are refused and go only with their table", "at": "askwell/core/hiding.py:55"},
+            {"claim": "a field the registry already hides is refused", "at": "askwell/core/hiding.py:57"},
+            {"claim": "the check runs before the ask and answers 422", "at": "askwell/api.py:158"},
+            {"claim": "the response echoes the applied list as hidden", "at": "askwell/api.py:174"}
+          ]
+        }
+      ]
+    },
+    {
+      "behavior": "The ask runs against a reduced copy of the registry; every audit row records the applied list",
+      "files": ["askwell/pipeline/service.py"],
+      "docs": [
+        {
+          "path": "README.md",
+          "claims": [
+            {"claim": "the ask runs against a copy of the registry without the hidden names", "at": "askwell/pipeline/service.py:399"},
+            {"claim": "the ask's audit row records the list", "at": "askwell/pipeline/service.py:1327"}
+          ]
+        }
+      ]
+    },
+    {
+      "behavior": "The carbon copy and the flow replay's brief step read the server's echoed hidden list",
+      "files": ["web/src/flow.ts"],
+      "none": "the brief step names what was kept out in its own note on the page; the README describes the replay only as read from the answer"
+    }
+  ]
+}

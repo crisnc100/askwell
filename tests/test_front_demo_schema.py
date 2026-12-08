@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from askwell.core.hiding import locked_fields
 from askwell.core.registry import load_registry
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,3 +26,14 @@ def test_the_front_page_carbon_matches_the_demo_registry() -> None:
     carbon = json.loads((ROOT / "web" / "src" / "demo-schema.json").read_text(encoding="utf-8"))
     assert carbon == expected
     assert any(table["hidden"] for table in carbon)
+
+
+def test_the_front_page_locks_exactly_the_fields_the_server_refuses_to_hide() -> None:
+    registry = load_registry(ROOT / "registries" / "fieldservice.yaml")
+    locked = locked_fields(registry)
+    expected = {
+        name: [f for f in entity.fields if (name, f) in locked]
+        for name, entity in registry.entities.items()
+    }
+    shipped = json.loads((ROOT / "web" / "src" / "demo-locked.json").read_text(encoding="utf-8"))
+    assert shipped == expected

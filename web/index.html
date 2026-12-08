@@ -57,7 +57,12 @@
             </div>
             <button type="button" class="more" id="more-starters-toggle" aria-expanded="false" aria-controls="more-starters" hidden>More questions</button>
           </div>
+          <div class="see-bar">
+            <button type="button" class="see-open" id="see-open" aria-expanded="false" aria-controls="see">What the AI can see</button>
+            <p class="see-summary" id="see-summary" hidden></p>
+          </div>
 
+          <p class="slip-stale" id="slip-stale" role="status" hidden></p>
           <ol class="steps" id="steps">
             <li class="step" data-step="form">
               <h3 class="label">What the AI understood</h3>
@@ -85,6 +90,7 @@
               </div>
             </li>
           </ol>
+          <button type="button" class="flow-open" id="flow-open" aria-expanded="false" aria-controls="flow" hidden>See the flow in action</button>
           <p class="slip-error" id="slip-error" role="alert" hidden></p>
           <p class="visually-hidden" id="announce" aria-live="polite"></p>
         </div>
@@ -116,6 +122,70 @@
             category columns such as invoice status.
           </p>
         </div>
+      </section>
+
+      <section class="see" id="see" aria-labelledby="see-title" hidden>
+        <div class="see-head">
+          <h2 id="see-title" tabindex="-1">What the AI can see</h2>
+          <p class="see-lede">
+            Switch tables and fields off, then ask. The AI is shown only what is on, so a
+            question about something switched off gets an honest “can't answer”. You can only
+            hide: nothing can be added, renamed or described.
+          </p>
+          <ul class="see-key" aria-label="What the marks mean">
+            <li><span class="see-cell is-on" aria-hidden="true"></span>Shown to the AI: its name, type, description and, for category fields, the labels.</li>
+            <li><span class="see-cell is-off" aria-hidden="true">hidden</span>Switched off for your questions.</li>
+            <li><span class="see-cell is-locked" aria-hidden="true"><svg viewBox="0 0 12 14" width="10" height="12" class="see-lock"><path d="M3 6.5V4.2a3 3 0 0 1 6 0v2.3" /><rect x="1" y="6.5" width="10" height="6.5" /></svg></span>Locked: used by code to connect tables. It goes only with its table.</li>
+            <li><span class="see-cell is-never" aria-hidden="true">never shown</span>Kept from the AI on every ask.</li>
+          </ul>
+        </div>
+        <div class="see-tables" id="see-tables"></div>
+        <div class="see-foot">
+          <p class="see-tally" id="see-tally"></p>
+          <p class="see-where">Your choice stays in this browser and goes with each question. Nothing is saved on the server.</p>
+          <div class="see-actions">
+            <button type="button" class="see-done" id="see-done">Ask with this choice</button>
+            <button type="button" class="see-reset" id="see-reset">Switch everything on</button>
+            <button type="button" class="see-close" id="see-close">Close</button>
+          </div>
+        </div>
+        <p class="visually-hidden" id="see-announce" aria-live="polite"></p>
+      </section>
+
+      <section class="flow" id="flow" aria-labelledby="flow-title" hidden>
+        <div class="flow-head">
+          <h2 id="flow-title" tabindex="-1">The flow, step by step</h2>
+          <p class="flow-of">Replaying <span id="flow-of"></span></p>
+          <p class="flow-lede">
+            A replay of what just happened to this question, read from the answer above. Nothing
+            is asked again. The AI only fills in the form; plain code checks it, builds the SQL
+            and runs it. The AI never sees the rows.
+          </p>
+        </div>
+        <div class="flow-dock">
+          <figure class="flow-map" aria-labelledby="flow-map-title">
+            <figcaption class="flow-map-cap">
+              <span class="label" id="flow-map-title">The parts of an ask</span>
+              <span class="flow-map-hint">The lit part is the one at work in the step below.</span>
+            </figcaption>
+            <div class="flow-map-body" id="flow-map"></div>
+            <p class="flow-map-short">The AI gets the question and the names, and sends back a filled form. Rows never reach it.</p>
+          </figure>
+          <div class="flow-controls" role="group" aria-label="Replay controls">
+            <button type="button" class="flow-button is-primary" id="flow-play">Play</button>
+            <button type="button" class="flow-button" id="flow-next">Next step</button>
+            <button type="button" class="flow-button" id="flow-all">Show all</button>
+            <output class="flow-position" id="flow-position"></output>
+            <button type="button" class="flow-close" id="flow-close">Close</button>
+            <span class="flow-now" id="flow-now" aria-hidden="true"></span>
+          </div>
+        </div>
+        <div class="flow-lanes" aria-hidden="true">
+          <p class="label lane-code">Plain code</p>
+          <p class="label lane-ai">The AI</p>
+        </div>
+        <ol class="flow-steps" id="flow-steps"></ol>
+        <p class="visually-hidden" id="flow-announce" aria-live="polite"></p>
       </section>
 
       <section class="how" id="how" aria-labelledby="how-title">

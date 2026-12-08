@@ -1,0 +1,782 @@
+/* The flow replay: two lanes on one sheet, plain code on the original's slip white and
+   the AI on carbon paper, so which part did each step reads from where it sits. */
+
+.flow-open {
+  margin-top: 18px;
+  padding: 8px 16px;
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 750;
+  font-stretch: 112%;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out);
+}
+.flow-open:hover,
+.flow-open[aria-expanded="true"] {
+  background: var(--ink);
+  color: var(--field);
+}
+
+.flow {
+  margin: 40px var(--gutter) 0;
+  border: var(--rule);
+  background: var(--field);
+  scroll-margin-top: 16px;
+}
+
+.flow-head {
+  padding: 20px 28px 18px;
+  background-image: var(--security);
+  background-size: 42px 14px;
+}
+.flow-head h2 {
+  margin: 0;
+  font-size: clamp(1.5rem, 1.2rem + 1vw, 2rem);
+  font-weight: 760;
+  font-stretch: 104%;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+}
+.flow-head h2:focus {
+  outline: none;
+}
+.flow-head h2:focus-visible {
+  outline: 3px solid var(--blue);
+}
+.flow-of {
+  margin: 6px 0 0;
+  font-size: 0.875rem;
+  font-weight: 650;
+  color: var(--ink-soft);
+}
+.flow-of span {
+  color: var(--ink);
+}
+.flow-lede {
+  margin: 10px 0 0;
+  max-width: 68ch;
+  font-size: 1.0625rem;
+  line-height: 1.45;
+}
+
+/* On a tall wide screen the map rides with the controls, so the lit part stays in
+   view while the steps play below. Elsewhere only the controls stay put. */
+.flow-dock {
+  display: contents;
+}
+@media (min-width: 861px) and (min-height: 760px) {
+  .flow-dock {
+    display: block;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--field);
+  }
+  .flow-dock .flow-controls {
+    position: static;
+  }
+}
+
+.flow-map {
+  margin: 0;
+  padding: 12px 28px 16px;
+  border-top: 1px solid var(--ink);
+  background: var(--field);
+}
+.flow-map-cap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  margin-bottom: 10px;
+}
+.flow-map-hint {
+  font-size: 0.8125rem;
+  color: var(--ink-soft);
+}
+.flow-map-body {
+  position: relative;
+  isolation: isolate;
+}
+.flow-map-short {
+  display: none;
+}
+.flow-map-nodes {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  grid-template-rows: 80px 96px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* The AI's band, on carbon paper, torn from plain code along a dashed line. */
+.flow-map-nodes::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 80px;
+  z-index: -1;
+  background: var(--carbon-paper);
+  border-bottom: 1px dashed var(--carbon);
+}
+.flow-map-node {
+  grid-row: 2;
+  grid-column: var(--col);
+  align-self: end;
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  height: 56px;
+  margin: 0 5px 10px;
+  padding: 4px 8px;
+  border: 1px solid var(--ink-soft);
+  background: var(--field);
+  color: var(--ink);
+  transition: background-color 200ms var(--ease-out), color 200ms var(--ease-out), border-color 200ms var(--ease-out);
+}
+.flow-map-node.is-ai {
+  grid-row: 1;
+  align-self: center;
+  margin-bottom: 0;
+  border-color: var(--carbon-soft);
+  background: var(--carbon-paper);
+  color: var(--carbon);
+}
+.flow-map-label {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.15;
+}
+.flow-map-file {
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  line-height: 1.2;
+  color: var(--ink-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.flow-map-node.is-ai .flow-map-file {
+  color: var(--carbon);
+}
+.flow-map-node.is-done {
+  border: 2px solid var(--ink);
+  padding: 3px 7px;
+}
+.flow-map-node.is-ai.is-done {
+  border-color: var(--carbon);
+}
+.flow-map-node.is-live {
+  border: 2px solid var(--ink);
+  padding: 3px 7px;
+  background: var(--ink);
+  color: var(--field);
+}
+.flow-map-node.is-live .flow-map-file {
+  color: var(--paper-deep);
+}
+.flow-map-node.is-ai.is-live {
+  border-color: var(--carbon);
+  background: var(--carbon);
+  color: var(--carbon-paper);
+}
+.flow-map-node.is-ai.is-live .flow-map-file {
+  color: var(--carbon-paper);
+}
+.flow-map-node.is-unused {
+  border-style: dashed;
+  color: var(--ink-soft);
+}
+.flow-map-node.is-unused .flow-map-file {
+  font-family: var(--sans);
+  font-style: italic;
+}
+
+.flow-map-track {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 176px;
+  z-index: 0;
+  overflow: visible;
+}
+.flow-map-nodes {
+  z-index: auto;
+}
+.flow-map-node {
+  position: relative;
+  z-index: 1;
+}
+.flow-map-line {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.flow-map-line.is-cross {
+  stroke: var(--carbon);
+}
+.flow-map-head {
+  fill: var(--carbon);
+}
+.flow-map-note {
+  fill: var(--carbon);
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 650;
+}
+.flow-map-note.is-never {
+  font-weight: 750;
+}
+.flow-map-band {
+  fill: var(--ink);
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+}
+.flow-map-band.is-ai {
+  fill: var(--carbon);
+}
+
+.flow-controls {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 10px 28px;
+  border-top: 1px solid var(--ink);
+  border-bottom: 1px solid var(--ink);
+  background: var(--field);
+}
+.flow-button {
+  padding: 7px 14px;
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--field);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 750;
+  font-stretch: 112%;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out);
+}
+.flow-button.is-primary {
+  min-width: 7.5em;
+  background: var(--ink);
+  color: var(--field);
+}
+.flow-button:hover:not(:disabled) {
+  background: var(--paper-deep);
+  color: var(--ink);
+}
+.flow-button:disabled {
+  border-color: var(--ink-soft);
+  background: var(--paper-deep);
+  color: var(--ink-soft);
+  cursor: default;
+}
+.flow-position {
+  margin-left: 6px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  font-stretch: 108%;
+  color: var(--ink-soft);
+}
+/* Where the map scrolls away, the controls name the part at work instead. */
+.flow-now {
+  flex-basis: 100%;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+.flow-now:empty {
+  display: none;
+}
+@media (min-width: 861px) and (min-height: 760px) {
+  .flow-now {
+    display: none;
+  }
+}
+.flow-close {
+  margin-left: auto;
+  padding: 3px 0;
+  border: 0;
+  border-bottom: 1px solid var(--blue);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.flow-close:hover {
+  border-bottom-width: 2px;
+  margin-bottom: -1px;
+}
+
+.flow-lanes,
+.flow-step {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.flow-lanes p {
+  padding: 9px 24px;
+  border-bottom: 1px solid var(--ink);
+}
+.lane-ai {
+  background: var(--carbon-paper);
+  color: var(--carbon);
+  border-left: 1px dashed var(--carbon);
+}
+
+.flow-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.flow-step + .flow-step {
+  border-top: 1px solid var(--ink);
+}
+.flow-step {
+  scroll-margin-top: calc(var(--flow-bar, 64px) + 8px);
+  scroll-margin-bottom: 16px;
+}
+.flow-step[hidden] {
+  display: none;
+}
+.flow-step[data-lane="you"] {
+  grid-template-columns: minmax(0, 1fr);
+  background-image: var(--security);
+  background-size: 42px 14px;
+}
+
+.flow-card,
+.flow-aside {
+  min-width: 0;
+  padding: 16px 24px 18px;
+}
+.flow-card-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.flow-num {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.75rem;
+  height: 1.75rem;
+  border: 2px solid currentColor;
+  font-size: 0.8125rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums slashed-zero;
+  line-height: 1;
+  transform: translateY(0.35rem);
+}
+.flow-step[aria-current="step"] .flow-num {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--field);
+}
+.flow-step[aria-current="step"] .lane-ai .flow-num {
+  background: var(--carbon);
+  border-color: var(--carbon);
+  color: var(--carbon-paper);
+}
+.flow-title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 740;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+.flow-who {
+  margin-right: 10px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-stretch: 115%;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  vertical-align: 0.08em;
+}
+.flow-part {
+  margin: 4px 0 0 calc(1.75rem + 12px);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  color: var(--ink-soft);
+}
+.flow-part a {
+  font-family: var(--mono);
+  font-weight: 400;
+  color: var(--ink);
+}
+.lane-ai .flow-part,
+.lane-ai .flow-part a {
+  color: var(--carbon);
+}
+.flow-card > :not(.flow-card-head):not(.flow-part) {
+  margin-left: calc(1.75rem + 12px);
+}
+
+.flow-note {
+  margin: 8px 0 0;
+  max-width: 62ch;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+.lane-ai .flow-note {
+  color: var(--carbon);
+}
+.flow-question {
+  margin: 10px 0 0;
+  font-size: clamp(1.25rem, 1rem + 0.9vw, 1.625rem);
+  font-weight: 560;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.flow-card .form-lines {
+  margin: 10px 0 0;
+}
+.lane-ai .form-lines > div {
+  border-bottom-color: var(--carbon-soft);
+}
+.lane-ai .form-lines dt {
+  color: var(--carbon);
+}
+.flow-sub {
+  margin: 12px 0 2px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-stretch: 115%;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+.flow-words {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+.flow-words li + li {
+  margin-top: 4px;
+}
+
+.flow-verdict {
+  margin: 10px 0 0;
+  font-weight: 650;
+}
+.flow-mark {
+  display: inline-block;
+  padding: 1px 8px;
+  border: 2px solid currentColor;
+  font-size: 0.75rem;
+  font-weight: 800;
+  font-stretch: 112%;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.flow-verdict.is-pass {
+  color: var(--blue);
+}
+.flow-verdict.is-fail {
+  color: var(--red);
+}
+.flow-issues {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.flow-issues li {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--red);
+  overflow-wrap: anywhere;
+}
+.flow-issues code {
+  margin-left: 8px;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  color: var(--ink-soft);
+}
+
+.flow-sql {
+  margin: 10px 0 0;
+  padding: 12px 14px;
+  border: 1px solid var(--blue);
+  background: var(--field);
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.flow-count {
+  margin: 10px 0 0;
+  font-weight: 700;
+}
+.flow-card .rows-scroll {
+  margin: 6px 0 0;
+}
+
+.flow-none {
+  margin-left: calc(1.75rem + 12px);
+  padding-top: 6px;
+}
+.flow-none-cell {
+  display: block;
+  height: 40px;
+  border: 1px dashed var(--carbon-soft);
+}
+.flow-none p {
+  margin: 8px 0 0;
+  font-weight: 700;
+  font-stretch: 108%;
+}
+.flow-none strong {
+  margin-left: 4px;
+  font-size: 1.75rem;
+  font-weight: 820;
+  line-height: 1;
+  vertical-align: -0.1em;
+  font-variant-numeric: tabular-nums;
+}
+
+.flow-result {
+  margin: 12px 0 0;
+  color: var(--red);
+  font-size: 2rem;
+  font-weight: 820;
+  font-stretch: 92%;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums slashed-zero;
+}
+.flow-result .flow-mark {
+  vertical-align: 0.45em;
+}
+.flow-result.is-refused {
+  font-size: 1.1875rem;
+  font-weight: 700;
+  font-stretch: 100%;
+  line-height: 1.4;
+}
+.flow-result.is-refused .flow-mark {
+  vertical-align: 0.1em;
+}
+
+.flow-log {
+  margin: 10px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--blue);
+  max-width: 62ch;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+.flow-log code {
+  font-family: var(--mono);
+  color: var(--ink);
+}
+.flow-log a {
+  font-family: var(--mono);
+  color: var(--ink);
+}
+
+.flow-more {
+  margin-top: 10px;
+  max-width: 68ch;
+}
+.flow-more summary {
+  display: inline-block;
+  padding: 2px 0;
+  border-bottom: 1px solid var(--blue);
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-stretch: 112%;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--blue);
+  cursor: pointer;
+  list-style: none;
+}
+.flow-more summary::-webkit-details-marker {
+  display: none;
+}
+.flow-more summary::after {
+  content: " +";
+}
+.flow-more[open] summary::after {
+  content: " −";
+}
+.lane-ai .flow-more summary {
+  border-bottom-color: var(--carbon);
+  color: var(--carbon);
+}
+.flow-more-body {
+  margin-top: 6px;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+.flow-more-body p {
+  margin: 6px 0 0;
+}
+.flow-more-body code,
+.flow-facts code {
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+.flow-facts {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.flow-facts li {
+  padding: 3px 0;
+  border-bottom: 1px solid var(--blue);
+}
+.flow-facts a {
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+}
+.flow-json {
+  margin: 6px 0 0;
+  padding: 10px 12px;
+  border: 1px solid var(--blue);
+  background: var(--field);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.flow:not(.is-still) .flow-step:not([hidden]) > * {
+  animation: flow-feed 560ms var(--ease-out) both;
+}
+@keyframes flow-feed {
+  from {
+    clip-path: inset(0 0 100% 0);
+    transform: translateY(-8px);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+    transform: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .flow-map {
+    padding: 12px 18px 14px;
+  }
+  .flow-map-track,
+  .flow-map-nodes::before {
+    display: none;
+  }
+  .flow-map-nodes {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    row-gap: 8px;
+  }
+  .flow-map-node,
+  .flow-map-node.is-ai {
+    grid-row: auto;
+    grid-column: auto;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0 12px;
+    height: auto;
+    margin: 0;
+    padding: 6px 10px;
+  }
+  .flow-map-node.is-done,
+  .flow-map-node.is-live {
+    padding: 5px 9px;
+  }
+  .flow-map-node.is-ai {
+    margin-left: 28px;
+    border-left-style: dashed;
+  }
+  /* The path between parts, drawn as a short rule above each one. */
+  .flow-map-node + .flow-map-node::before {
+    content: "";
+    position: absolute;
+    top: -9px;
+    left: 14px;
+    width: 2px;
+    height: 8px;
+    background: var(--ink);
+  }
+  .flow-map-node.is-ai::before,
+  .flow-map-node.is-ai + .flow-map-node::before {
+    background: var(--carbon);
+  }
+  .flow-map-short {
+    display: block;
+    margin: 10px 0 0;
+    font-size: 0.8125rem;
+    font-weight: 650;
+    color: var(--carbon);
+  }
+  .flow-head,
+  .flow-controls {
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+  .flow-lanes {
+    display: none;
+  }
+  .flow-step {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .flow-aside:empty {
+    display: none;
+  }
+  .flow-card,
+  .flow-aside {
+    padding: 14px 18px 16px;
+  }
+  .lane-ai {
+    border-left: 0;
+  }
+  .flow-card > :not(.flow-card-head):not(.flow-part),
+  .flow-part,
+  .flow-none {
+    margin-left: 0;
+  }
+  .flow-close {
+    margin-left: 0;
+  }
+  .flow-card .form-lines > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flow .flow-step > * {
+    animation: none;
+  }
+  .flow-map-node {
+    transition: none;
+  }
+  .flow-open,
+  .flow-button {
+    transition: none;
+  }
+}
