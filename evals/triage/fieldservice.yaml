@@ -8,6 +8,12 @@
 #   select-haiku-2026-11-11 (Claude Haiku 5.5) and select-2026-11-11 (mistral-small, the
 #   previous default). Other models in select-2026-11-11 missed some of the same questions
 #   in other ways.
+# - the v0.4 held-out questions (h4-*) in v04-final-before (main at 6aa2a01, no second
+#   pass) and v04-final-on (second pass on, link_roles off), Claude Haiku 5.5, 3 trials
+#   each, and v04-final-sonnet (as v04-final-on, on Claude Sonnet 5.5, 1 trial). Their
+#   ambiguous questions are triaged too, though the report's miss list leaves them out.
+#   "Cut off at max_tokens" means the first pass's answer hit the max_tokens limit and
+#   could not be read as an intent.
 # Where several runs missed an item, the tag is the latest run's. The triage of the
 # simulated run sim-1 is kept in evals/reports/sim-1.md.
 # Tags: grammar_gap | misread | validator_false_reject | builder_bug | gold_issue.
@@ -1210,3 +1216,363 @@ h3-096:
       note: 'Not re-triaged for this run. The tag is carried over from the v0.3 held-out runs; their note does not describe this run.'
   note: 'Refused in every trial, before and after: it needs a median, which the intent cannot express.'
   tag: grammar_gap
+h4-001:
+  runs:
+    v04-final-sonnet:
+      tag: grammar_gap
+      note: 'v04-final-sonnet (Claude Sonnet 5.5): refused, and the second pass refused too. It needs a
+        distinct count of sites with completed work and an every-invoice-paid test, two sets of related rows
+        per customer, which the intent cannot combine.'
+  note: 'v04-final-before and v04-final-on (Claude Haiku 5.5): the first pass was cut off at max_tokens in
+    3 of 3 trials each; in v04-final-on the second pass refused in trials 1 and 3 and both fills were invalid
+    in trial 2. It needs a distinct site count and an every-invoice-paid test on two sets of related rows per
+    customer, which the intent cannot combine.'
+  tag: grammar_gap
+h4-003:
+  note: 'Refused in every trial of v04-final-before and v04-final-on (Claude Haiku 5.5; the second pass
+    refused too) and in v04-final-sonnet (Claude Sonnet 5.5): it compares each technician''s average with a
+    per-skill-level average over a different set of rows, which the intent cannot express.'
+  tag: grammar_gap
+h4-005:
+  runs:
+    v04-final-sonnet:
+      tag: misread
+      note: 'v04-final-sonnet (Claude Sonnet 5.5): refused. The first pass''s answer could not be read as an
+        intent (the model refused to answer), and one second-pass fill was invalid (parse_error,
+        unknown_field); the issued-in-Q2 reading needs only filters on invoices.'
+  note: 'v04-final-before and v04-final-on (Claude Haiku 5.5): wrong in 3 of 3 trials each. It summed
+    commercial invoices paid in this quarter by payment date, which matches neither reading (Q2 work by
+    completion date, or invoices issued in Q2).'
+  tag: misread
+h4-006:
+  note: 'Refused in every trial of v04-final-before (trial 3 cut off at max_tokens), v04-final-on (the
+    second pass refused too) and v04-final-sonnet: it needs technicians with qualifying jobs in each of three
+    months, a distinct count of months, shown with one count per month, which the intent cannot express.'
+  tag: grammar_gap
+h4-009:
+  note: 'v04-final-before and v04-final-on (Claude Haiku 5.5): wrong in 3 of 3 trials each. It put the
+    cancelled condition inside the count instead of the filters, so the counts for the priorities the gold
+    lists are the same, plus an extra priority row with a count of 0 that the gold leaves out (before also
+    added an all-jobs count, which the scorer ignores). v04-final-sonnet was right.'
+  tag: misread
+h4-017:
+  note: 'v04-final-before (Claude Haiku 5.5): refused in 1 of 3 trials, reading "catalogue" as the parts
+    catalogue and asking to confirm; right in the other two, and in every trial of the other runs.'
+  tag: misread
+h4-018:
+  runs:
+    v04-final-before:
+      tag: misread
+      note: 'v04-final-before (Claude Haiku 5.5): wrong in 3 of 3 trials. It grouped by part and site with at
+        least ten units, which drops the one-site condition and lists parts used at several sites; trials 1
+        and 2 also left out the completed-status filter.'
+    v04-final-sonnet:
+      tag: grammar_gap
+      note: 'v04-final-sonnet (Claude Sonnet 5.5): refused after a second-pass fill took the maximum of the
+        site name (aggregate_type). min and max take only numbers and dates, so the site name cannot sit
+        beside a one-site-per-part test.'
+  note: 'v04-final-on (Claude Haiku 5.5): trial 1 was cut off at max_tokens and the second pass refused;
+    trial 2 refused, saying a per block cannot sit beside a group_by; trial 3 was wrong with the same
+    part-and-site grouping as v04-final-before, which drops the one-site condition.'
+  tag: grammar_gap
+h4-021:
+  note: 'Refused in every trial of v04-final-before, v04-final-on (the second pass refused too) and
+    v04-final-sonnet: it needs each site''s last inspection date, then a repair within 30 days after it, a
+    per-site derived date the intent cannot compare with.'
+  tag: grammar_gap
+h4-025:
+  runs:
+    v04-final-before:
+      tag: misread
+      note: 'v04-final-before (Claude Haiku 5.5): wrong in trials 2 and 3, grouped by site id without the site
+        name the gold returns; trial 1 based the query on sites with the maximum over related work orders and
+        was refused for fan_out.'
+  note: 'v04-final-on (Claude Haiku 5.5) wrong in trials 1 and 3, right in trial 2; v04-final-sonnet (Claude
+    Sonnet 5.5) wrong. The wrong answers grouped by site id without the site name the gold returns; the
+    timestamps are the same.'
+  tag: misread
+h4-028:
+  note: 'Ambiguous. Wrong in every trial of v04-final-before and v04-final-on (Claude Haiku 5.5) and in
+    v04-final-sonnet: the first reading (share of invoices by count) with the right values, given as a
+    percentage where the gold has a fraction.'
+  tag: misread
+h4-031:
+  runs:
+    v04-final-before:
+      tag: grammar_gap
+      note: 'v04-final-before (Claude Haiku 5.5): cut off at max_tokens in 3 of 3 trials. The answer needs a
+        count of related work orders per customer, which only the second pass can fill.'
+  note: 'v04-final-on (Claude Haiku 5.5): trial 1 was cut off at max_tokens and the two second-pass fills
+    disagreed; trials 2 and 3 were right through the second pass.'
+  tag: misread
+h4-035:
+  runs:
+    v04-final-sonnet:
+      tag: misread
+      note: 'v04-final-sonnet (Claude Sonnet 5.5): refused. The first pass said a days-between condition
+        cannot sit in a count, which the Haiku answers show it can; the two second-pass fills disagreed.'
+  note: 'v04-final-before and v04-final-on (Claude Haiku 5.5): wrong in 3 of 3 trials each. Every row has the
+    right values, given as percentages where the gold has fractions; the extra count columns are ignored.'
+  tag: misread
+h4-036:
+  note: 'Refused in every trial of v04-final-before, v04-final-on (the second pass refused too) and
+    v04-final-sonnet: it needs a total divided by a constant (24 hours a day), which the intent cannot
+    express.'
+  tag: grammar_gap
+h4-037:
+  note: 'Refused in every trial of v04-final-before, v04-final-on (the second pass refused too) and
+    v04-final-sonnet: it pairs each repair with a later repair at the same site within 14 days, a self-match
+    the intent cannot express.'
+  tag: grammar_gap
+h4-041:
+  note: 'Refused in every trial of v04-final-before, v04-final-on (the second pass refused too) and
+    v04-final-sonnet: it compares a price with 1.5 times the cost, and the intent cannot multiply a field by a
+    constant.'
+  tag: grammar_gap
+h4-044:
+  runs:
+    v04-final-sonnet:
+      tag: misread
+      note: 'v04-final-sonnet (Claude Sonnet 5.5): refused, saying distinct days cannot be counted; one
+        second-pass fill was valid and the other refused. v04-final-on answered it in every trial with a per
+        block.'
+  note: 'v04-final-before (Claude Haiku 5.5): refused in 3 of 3 trials; it needs a per block under a site
+    grouping, which only the second pass can fill.'
+  tag: grammar_gap
+h4-048:
+  note: 'Refused in every trial of v04-final-before, v04-final-on (the second pass refused too) and
+    v04-final-sonnet: it puts a margin over parts used and a margin over the whole catalogue side by side, two
+    row sets the intent cannot combine.'
+  tag: grammar_gap
+h4-049:
+  note: 'Refused in every trial of v04-final-before, v04-final-on (the second pass refused too) and
+    v04-final-sonnet: it needs each invoice''s sequence number within its work order, a window function the
+    intent cannot express.'
+  tag: grammar_gap
+h4-050:
+  runs:
+    v04-final-before:
+      tag: grammar_gap
+      note: 'v04-final-before (Claude Haiku 5.5): refused in 3 of 3 trials. It compares two per-job sums from
+        two child tables (parts lines and invoices), which the intent cannot combine.'
+  note: 'v04-final-on (Claude Haiku 5.5): trials 1 and 2 were cut off at max_tokens, trial 3 refused, and the
+    second pass refused each time; v04-final-sonnet refused. It compares two per-job sums from two child
+    tables, which the intent cannot combine.'
+  tag: grammar_gap
+h4-051:
+  runs:
+    v04-final-before:
+      tag: grammar_gap
+      note: 'v04-final-before (Claude Haiku 5.5): trial 1 was cut off at max_tokens, trial 2 refused, and trial
+        3 gave the right amount for all four buckets as one row of bucket columns where the gold has one row
+        per bucket.'
+    v04-final-sonnet:
+      tag: grammar_gap
+      note: 'v04-final-sonnet (Claude Sonnet 5.5): refused, and the second pass refused too: one row per
+        computed bucket cannot be grouped.'
+  note: 'v04-final-on (Claude Haiku 5.5): trials 1 and 3 answered through the second pass with the right
+    amount for all four buckets, as one row of bucket columns where the gold has one row per bucket (as
+    h3-058); trial 2 refused and the two second-pass fills disagreed. One row per computed bucket is out of
+    reach.'
+  tag: grammar_gap
+h4-052:
+  runs:
+    v04-final-before:
+      tag: misread
+      note: 'v04-final-before (Claude Haiku 5.5): trials 1 and 2 were cut off at max_tokens; trial 3 was right
+        with a first-pass intent.'
+  note: 'v04-final-on (Claude Haiku 5.5): trial 2 was cut off at max_tokens and the two second-pass fills
+    disagreed; trials 1 and 3 were right.'
+  tag: misread
+h4-054:
+  note: 'v04-final-before (Claude Haiku 5.5): trials 1 and 2 were cut off at max_tokens; trial 3 was right
+    with a first-pass intent, as were every trial of the other runs.'
+  tag: misread
+h4-055:
+  note: 'v04-final-before (Claude Haiku 5.5): in trial 1 the first attempt was refused (fan_out,
+    unknown_metric) and the retry was cut off at max_tokens; trials 2 and 3 were right.'
+  tag: misread
+h4-056:
+  note: 'v04-final-before (Claude Haiku 5.5): trial 1 refused after its attempts failed (fan_out,
+    unknown_metric), saying only a count of accounts could be given; trials 2 and 3 were right.'
+  tag: misread
+h4-058:
+  note: 'v04-final-before (Claude Haiku 5.5): refused in 3 of 3 trials. It needs the maximum minus the
+    minimum, metric arithmetic that only the second pass can fill; v04-final-on and v04-final-sonnet were
+    right through the second pass.'
+  tag: grammar_gap
+h4-064:
+  runs:
+    v04-final-before:
+      tag: misread
+      note: 'v04-final-before (Claude Haiku 5.5): trials 1 and 3 were cut off at max_tokens; trial 2 refused,
+        saying a having cannot compare two totals, though a ratio of the two greater than 1 does it at the
+        first pass (v04-final-on trial 3).'
+  note: 'v04-final-on (Claude Haiku 5.5): trial 1 was cut off at max_tokens and the two second-pass fills
+    disagreed; trials 2 and 3 were right.'
+  tag: misread
+h4-070:
+  note: 'Ambiguous. Refused in trial 3 of v04-final-before and trials 1 and 2 of v04-final-on (Claude Haiku
+    5.5), saying there is no availability field; the first reading (active technicians) is answerable, and
+    the other trials gave it.'
+  tag: misread
+h4-076:
+  note: 'v04-final-before (Claude Haiku 5.5): wrong in 1 of 3 trials, the right values given as percentages
+    where the gold has fractions; right in the other trials and runs.'
+  tag: misread
+h4-079:
+  note: 'Refused in every trial of v04-final-before, v04-final-on (the second pass refused too) and
+    v04-final-sonnet: it needs each customer''s first and second completed jobs in order, a window function
+    the intent cannot express.'
+  tag: grammar_gap
+h4-080:
+  runs:
+    v04-final-before:
+      tag: misread
+      note: 'v04-final-before (Claude Haiku 5.5): ambiguous. Trials 2 and 3 ranked technicians by jobs opened
+        in May, which is none of the three readings; trial 1 was refused for a placeholder value in a
+        technician filter (value_type).'
+  note: 'Ambiguous. v04-final-on (Claude Haiku 5.5, 3 of 3 trials) and v04-final-sonnet ranked technicians by
+    jobs opened in May, which is none of the three readings (completed, billed labour, or visits scheduled in
+    May).'
+  tag: misread
+h4-081:
+  note: 'v04-final-before (Claude Haiku 5.5): refused in 3 of 3 trials. Keeping sites with zero repairs needs a
+    count of related work orders, which only the second pass can fill; v04-final-on and v04-final-sonnet were
+    right with it.'
+  tag: grammar_gap
+h4-082:
+  runs:
+    v04-final-before:
+      tag: misread
+      note: 'v04-final-before (Claude Haiku 5.5): trials 1 and 2 refused after a has-filter attempt was
+        rejected (has_link), saying parts cannot reach the work order''s dates; trial 3 was right.'
+  note: 'v04-final-on (Claude Haiku 5.5): trial 3 refused, saying parts cannot reach the work order''s dates,
+    and the second pass refused too. A has-filter on parts lines that tests the work order''s completion date
+    answers it at the first pass, as trial 1 shows.'
+  tag: misread
+h4-084:
+  runs:
+    v04-final-before:
+      tag: grammar_gap
+      note: 'v04-final-before (Claude Haiku 5.5): refused in trials 1 and 2 and cut off at max_tokens in trial
+        3. Keeping technicians with zero needs a count of related work orders, which only the second pass can
+        fill.'
+  note: 'v04-final-on (Claude Haiku 5.5): trial 2 refused and the two second-pass fills disagreed; trials 1
+    and 3 were right through the second pass.'
+  tag: misread
+h4-085:
+  note: 'v04-final-before (Claude Haiku 5.5): trial 3 was rejected twice for date_range_duplicate. The date
+    range is on paid_at and the other filter compares paid_at with due_at, a column comparison rather than a
+    second range; the same test written as due_at before paid_at passes.'
+  tag: validator_false_reject
+h4-087:
+  runs:
+    v04-final-before:
+      tag: grammar_gap
+      note: 'v04-final-before (Claude Haiku 5.5): refused in 3 of 3 trials. A part''s share of its category''s
+        total needs the share metric, which only the second pass can fill.'
+  note: 'v04-final-on (Claude Haiku 5.5): trial 1 refused and the two second-pass fills disagreed; trials 2
+    and 3 were right with the share metric.'
+  tag: misread
+h4-091:
+  note: 'Wrong in every trial of v04-final-before and v04-final-on (Claude Haiku 5.5) and in
+    v04-final-sonnet, with no rows. The intent is the right reading (group by name, more than one record,
+    distinct regions), but the builder groups an entity''s label together with its key so that records
+    sharing a name stay apart, so every group holds one record and the having keeps none. The intent has no
+    way to group by the name alone.'
+  tag: grammar_gap
+h4-092:
+  note: 'Refused in every trial of v04-final-before (trial 3 cut off at max_tokens), v04-final-on (the second
+    pass refused too) and v04-final-sonnet: it counts repairs with no non-void invoice beside all repairs,
+    and a metric''s condition cannot test related rows.'
+  tag: grammar_gap
+h4-093:
+  note: 'v04-final-sonnet (Claude Sonnet 5.5): wrong, grouped by technician id without the name the gold
+    returns. Right in every trial of the Haiku runs.'
+  tag: misread
+h4-095:
+  runs:
+    v04-final-sonnet:
+      tag: grammar_gap
+      note: 'v04-final-sonnet (Claude Sonnet 5.5): refused, and the second pass refused too: classifying each
+        job by which of two part categories it used needs a related-row test inside each count, which the
+        intent cannot express.'
+  note: 'v04-final-before and v04-final-on (Claude Haiku 5.5): the first pass was cut off at max_tokens in 3
+    of 3 trials each, and in v04-final-on the second pass refused. Classifying each job by which of two part
+    categories it used needs a related-row test inside each count, which the intent cannot express.'
+  tag: grammar_gap
+h4-096:
+  note: 'v04-final-before (Claude Haiku 5.5): trials 1 and 2 summed invoices from work orders and were
+    refused for fan_out; trial 3 had the same rejection, then the retry was cut off at max_tokens. Basing it
+    on invoices answers it at the first pass, as v04-final-on trial 1 shows.'
+  tag: misread
+h4-100:
+  note: 'Refused in every trial of v04-final-before, v04-final-on (the second pass refused too) and
+    v04-final-sonnet: it compares each account''s creation date with the completion dates of its jobs, and a
+    has-filter cannot read the base row''s date.'
+  tag: grammar_gap
+h4-102:
+  note: 'Refused in every trial of v04-final-before, v04-final-on (the second pass refused too) and
+    v04-final-sonnet: it needs, per technician, the sites that technician never completed a job at, a
+    correlated exclusion the intent cannot express.'
+  tag: grammar_gap
+h4-109:
+  note: 'Refused in every trial of v04-final-before, v04-final-on (the second pass refused too) and
+    v04-final-sonnet: it compares each invoice''s issue date with its job''s completion date plus seven days,
+    which a has-filter cannot express.'
+  tag: grammar_gap
+h4-111:
+  note: 'Ambiguous. Refused in every trial of v04-final-before, v04-final-on (the second pass refused too) and
+    v04-final-sonnet: both readings match an installation with a later repair at the same site within 30
+    days, a self-match the intent cannot express.'
+  tag: grammar_gap
+h4-113:
+  note: 'Refused in every trial of v04-final-before, v04-final-on (the second pass refused too) and
+    v04-final-sonnet: it compares each site''s last two repairs, a window function the intent cannot express.'
+  tag: grammar_gap
+h4-119:
+  note: 'Refused in every trial of v04-final-before (trial 1 for fan_out, trial 2 a has-filter inside a
+    metric that did not parse), v04-final-on (the second pass refused too) and v04-final-sonnet: it counts
+    sites with a May work order beside all sites, and a metric''s condition cannot test related rows.'
+  tag: grammar_gap
+h4-120:
+  note: 'v04-final-before (Claude Haiku 5.5): wrong in 1 of 3 trials, which kept invoices paid after April 1
+    instead of on or after it, so invoices paid on April 1 were left out of outstanding; right in the other
+    trials and runs.'
+  tag: misread
+h4-123:
+  note: 'Ambiguous. Wrong in every trial of v04-final-before and v04-final-on (Claude Haiku 5.5) and in
+    v04-final-sonnet: the issue-month reading (trial 2 of before: the payment-month reading) with the right
+    value, given as a percentage where the gold has a fraction.'
+  tag: misread
+h4-127:
+  note: 'v04-final-before (Claude Haiku 5.5): refused in trials 1 and 3 and cut off at max_tokens in trial 2.
+    Counting jobs with no parts as zero needs a sum of related rows, which only the second pass can fill;
+    v04-final-on and v04-final-sonnet were right with it.'
+  tag: grammar_gap
+h4-129:
+  runs:
+    v04-final-sonnet:
+      tag: misread
+      note: 'v04-final-sonnet (Claude Sonnet 5.5): refused, saying two period counts cannot be compared; a
+        ratio of the two counts in the having does it at the first pass, as the v04-final-on answers show.'
+  note: 'v04-final-before (Claude Haiku 5.5): cut off at max_tokens in 3 of 3 trials. The question is
+    expressible at the first pass: v04-final-on answered it in every trial with two conditional counts and
+    their ratio.'
+  tag: misread
+h4-130:
+  runs:
+    v04-final-before:
+      tag: misread
+      note: 'v04-final-before (Claude Haiku 5.5): trials 1 and 3 refused, saying a calendar-date comparison is
+        out of reach, and trial 2 was cut off at max_tokens. At least one day between the scheduled date and
+        completion answers it at the first pass, as v04-final-on trial 2 shows.'
+    v04-final-sonnet:
+      tag: misread
+      note: 'v04-final-sonnet (Claude Sonnet 5.5): wrong. It compared the completion timestamp with the
+        scheduled date directly, so jobs completed during their scheduled day count as late.'
+  note: 'v04-final-on (Claude Haiku 5.5): trial 1 was cut off at max_tokens and the second pass refused; trial
+    3 refused, saying a calendar-date comparison is out of reach. Trial 2 was right with at least one day
+    between the scheduled date and completion.'
+  tag: misread
