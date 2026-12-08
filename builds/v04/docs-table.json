@@ -1,197 +1,79 @@
 {
   "rows": [
     {
-      "behavior": "percentile metric and median/percentile per group or period: slot, validation, refusals, hand-built SQL, switch",
+      "behavior": "second-pass non-answer reasons in eval records and reports",
       "files": [
-        "askwell/core/intent.py",
-        "askwell/core/features.py",
-        "askwell/core/validate.py",
-        "askwell/core/sqlbuild.py"
+        "askwell/bench/systems.py",
+        "askwell/bench/report.py",
+        "askwell/bench/report_schema.py",
+        "evals/report.schema.json"
       ],
       "docs": [
         {
           "path": "README.md",
           "claims": [
             {
-              "claim": "percentile is a metric agg with a percentile strictly between 0 and 100",
-              "at": "askwell/core/intent.py:163"
+              "claim": "record holds second_pass_reason, second_pass_fills, second_pass_issue_codes",
+              "at": "askwell/bench/systems.py:143"
             },
             {
-              "claim": "grouped_stats has its own switch and is a second-pass slot",
-              "at": "askwell/core/features.py:46"
+              "claim": "reasons: model_refused, fill_invalid, fills_disagreed, query_failed, budget_stopped",
+              "at": "askwell/bench/systems.py:84"
             },
             {
-              "claim": "with grouped_stats off a percentile is refused as feature_off",
-              "at": "askwell/core/validate.py:1329"
+              "claim": "fill outcomes valid, refused, invalid, stopped, unknown",
+              "at": "askwell/bench/systems.py:92"
             },
             {
-              "claim": "percentile with distinct, where, related or calc fields is refused as percentile_misuse; refused inside per",
-              "at": "askwell/core/validate.py:1331"
+              "claim": "issue codes are those of invalid fills",
+              "at": "askwell/bench/systems.py:127"
             },
             {
-              "claim": "a ratio or calc cannot use a percentile",
-              "at": "askwell/core/validate.py:1949"
+              "claim": "one reason wins in order stopped, disagreed, refused, invalid",
+              "at": "askwell/bench/systems.py:133"
             },
             {
-              "claim": "median is allowed beyond an ungrouped summary when grouped_stats is on",
-              "at": "askwell/core/validate.py:1358"
+              "claim": "report section counts asks sent, answered, non-answers by reason per schema, system, model, gold",
+              "at": "askwell/bench/report.py:201"
             },
             {
-              "claim": "percentile and median work in a date_series",
-              "at": "askwell/core/sqlbuild.py:872"
+              "claim": "section titled 'Second pass: why it did not answer'",
+              "at": "askwell/bench/report.py:525"
             },
             {
-              "claim": "percentile interpolates linearly like percentile_cont, built by hand; 50 uses the median's formula",
-              "at": "askwell/core/sqlbuild.py:586"
+              "claim": "miss lines show first pass refusal and second pass reason",
+              "at": "askwell/bench/report.py:446"
             },
             {
-              "claim": "percentile_misuse is an ErrorCode",
-              "at": "askwell/core/validate.py:99"
-            }
-          ]
-        },
-        {
-          "path": "docs/adr/ADR-009-two-step-median.md",
-          "claims": [
+              "claim": "old records read unknown",
+              "at": "askwell/bench/report.py:192"
+            },
             {
-              "claim": "the second pass later added median/percentiles by group (pointer line only)",
-              "at": "askwell/core/features.py:46"
+              "claim": "section only when a second pass ran",
+              "at": "askwell/bench/report.py:522"
             }
           ]
         }
       ]
     },
     {
-      "behavior": "outer grouping over a per stage (per_group): shape check, fixed-field rule, refusals, switch",
-      "files": [
-        "askwell/core/features.py",
-        "askwell/core/validate.py",
-        "askwell/core/sqlbuild.py"
-      ],
+      "behavior": "the checkpoint and the PR 6 gate",
       "docs": [
         {
           "path": "README.md",
           "claims": [
             {
-              "claim": "a grouped_summary may take per and an outer group_by when per_group is on; rank_within is refused",
-              "at": "askwell/core/validate.py:795"
-            },
-            {
-              "claim": "other shapes still need a summary with no outer group_by, having, order_by or limit",
-              "at": "askwell/core/validate.py:800"
-            },
-            {
-              "claim": "outer group fields must be fixed within each per group (per group field, key, or many-to-one link from one) or per_misuse",
-              "at": "askwell/core/validate.py:1881"
-            },
-            {
-              "claim": "an outer metric may be a percentile of a per metric; per cannot hold a per (PerStage has no per field)",
-              "at": "askwell/core/validate.py:1861"
-            },
-            {
-              "claim": "statistics over the per CTE use the same builder",
-              "at": "askwell/core/sqlbuild.py:1012"
-            },
-            {
-              "claim": "per_group has its own switch",
-              "at": "askwell/core/features.py:47"
+              "claim": "gate numbers 73/96, 7/224, 72/72, 43/43, 2/129; second pass answered 35 of 171",
+              "at": "builds/v04/gate-pr6.md:9"
             }
           ]
         }
+      ],
+      "files": [
+        "builds/v04/gate-pr6.md",
+        "evals/reports/v04-pr6-on.md",
+        "evals/reports/v04-pr6-seen-on.md"
       ]
-    },
-    {
-      "behavior": "two fills agree: rows compared in order only when both fills sort or either is a date_series, on second-pass and first-pass paths",
-      "files": [
-        "askwell/pipeline/service.py"
-      ],
-      "docs": [
-        {
-          "path": "README.md",
-          "claims": [
-            {
-              "claim": "in order only when both plans sort or either is a date_series, otherwise as a multiset",
-              "at": "askwell/pipeline/service.py:181"
-            },
-            {
-              "claim": "the second-pass agreement uses the same rule",
-              "at": "askwell/pipeline/service.py:795"
-            },
-            {
-              "claim": "the first-pass agreement uses the same rule",
-              "at": "askwell/pipeline/service.py:1085"
-            },
-            {
-              "claim": "ordered compare is list equality, unordered compares sorted rows",
-              "at": "askwell/pipeline/service.py:216"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "behavior": "second prompt interpret-second-v3 with examples and refusals for both slots",
-      "files": [
-        "askwell/pipeline/prompt.py"
-      ],
-      "docs": [
-        {
-          "path": "README.md",
-          "claims": [
-            {
-              "claim": "the second pass asks with interpret-second-v3",
-              "at": "askwell/pipeline/prompt.py:472"
-            }
-          ]
-        },
-        {
-          "path": "docs/rerecord.md",
-          "claims": [
-            {
-              "claim": "second-pass replay keys use prompt version interpret-second-v3",
-              "at": "askwell/pipeline/prompt.py:472"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "behavior": "the PR 5 gate result",
-      "files": [
-        "builds/v04/gate-pr5.md",
-        "evals/reports/v04-pr5b-on.md",
-        "evals/reports/v04-pr5b-seen-on.md"
-      ],
-      "docs": [
-        {
-          "path": "README.md",
-          "claims": [
-            {
-              "claim": "73 of 96 right, wrong among answered 10/226 (4.4%), refusal recall 72/72, second pass 36 answered 33 right, h3-058 wrong in 3",
-              "at": "builds/v04/gate-pr5.md:12"
-            },
-            {
-              "claim": "seen questions 41/43, wrong among answered 2/126",
-              "at": "builds/v04/gate-pr5.md:22"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "behavior": "plain-words description of percentiles in the two-readings text",
-      "files": [
-        "askwell/pipeline/describe.py"
-      ],
-      "none": "user-facing wording only; no doc describes it"
-    },
-    {
-      "behavior": "plain words for percentiles and per/outer grouping in the trace and front pages",
-      "files": [
-        "web/src/front.ts",
-        "web/src/trace.ts"
-      ],
-      "none": "UI wording only; the README does not list page text"
     }
   ]
 }

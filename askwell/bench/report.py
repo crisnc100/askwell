@@ -25,6 +25,7 @@ from askwell.bench.metrics import (
     summarise_ambiguous,
 )
 from askwell.bench.run import RunResult
+from askwell.bench.systems import SECOND_PASS_REASONS
 from askwell.config import get_settings
 from askwell.gold import REFUSAL_CATEGORIES
 
@@ -34,6 +35,14 @@ FLOORS_FILE = ROOT / "evals" / "floors.yaml"
 METRIC_LABELS = {
     "execution_accuracy": "Execution accuracy",
     "wrong_answer_rate_given_answered": "Wrong answers among answered",
+}
+SECOND_PASS_LABELS = {
+    "model_refused": "the model refused",
+    "fill_invalid": "a fill was invalid",
+    "fills_disagreed": "the two fills disagreed",
+    "query_failed": "the query failed",
+    "budget_stopped": "the budget stopped it",
+    "unknown": "not recorded",
 }
 TRIAGE_TAGS = ("grammar_gap", "misread", "validator_false_reject", "builder_bug", "gold_issue")
 
@@ -170,6 +179,48 @@ def _public_error(record: dict[str, Any]) -> str | None:
     return "execution error"
 
 
+def _second_pass_reason(detail: dict[str, Any]) -> str | None:
+    """Why the second pass did not answer, or None when it did not run or answered.
+    Records from before the reason was recorded read "unknown", except a failed query,
+    which they did record."""
+    ran = detail.get("second_pass")
+    if ran is None or ran == "answered":
+        return None
+    recorded = detail.get("second_pass_reason")
+    if recorded is not None:
+        return str(recorded)
+    return "query_failed" if ran == "failed" else "unknown"
+
+
+def _second_pass_counts(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Per schema, gold, system and model: how many asks went to the second pass, how
+    many it answered, and its non-answers by reason."""
+    groups: dict[tuple[str, str, str, str], list[dict[str, Any]]] = defaultdict(list)
+    for record in records:
+        if record["system"] in ASKWELL_SYSTEMS and "second_pass" in record["detail"]:
+            key = (record["schema_id"], _gold(record), record["system"], record["model"])
+            groups[key].append(record["detail"])
+    out: list[dict[str, Any]] = []
+    for (schema_id, gold, system, model), details in sorted(groups.items()):
+        reasons: dict[str, int] = defaultdict(int)
+        for detail in details:
+            reason = _second_pass_reason(detail)
+            if reason is not None:
+                reasons[reason] += 1
+        out.append(
+            {
+                "schema": schema_id,
+                "gold": gold,
+                "system": system,
+                "model": model,
+                "ran": len(details),
+                "answered": sum(_second_pass_reason(d) is None for d in details),
+                "not_answered": dict(sorted(reasons.items())),
+            }
+        )
+    return out
+
+
 def simulation_note(records: list[dict[str, Any]]) -> str | None:
     # Every attempt counts: a retry can come from a different source than the first
     # answer, and either alone may carry the simulation mark.
@@ -256,6 +307,14 @@ def build(result: RunResult) -> dict[str, Any]:
         tag, note = triage_for(
             load_triage(record["schema_id"]).get(record["item_id"], {}), result.run_id
         )
+        second: dict[str, Any] = {}
+        reason = _second_pass_reason(record["detail"])
+        if reason is not None:
+            second = {
+                "second_pass_reason": reason,
+                "second_pass_fills": record["detail"].get("second_pass_fills", []),
+                "second_pass_issue_codes": record["detail"].get("second_pass_issue_codes", []),
+            }
         misses.append(
             {
                 "schema": record["schema_id"],
@@ -270,6 +329,7 @@ def build(result: RunResult) -> dict[str, Any]:
                 "error": _public_error(record),
                 "tag": tag,
                 "note": note,
+                **second,
             }
         )
 
@@ -305,6 +365,9 @@ def build(result: RunResult) -> dict[str, Any]:
     extra: dict[str, Any] = {"csv_load_failures": dict(csv_failures)} if csv_failures else {}
     if ambiguous:
         extra["ambiguous"] = ambiguous
+    second_pass = _second_pass_counts(result.records)
+    if second_pass:
+        extra["second_pass"] = second_pass
     if result.trials > 1:
         extra["question_level"] = [
             {
@@ -356,6 +419,31 @@ def _pct(rate: dict[str, Any]) -> str:
     return (
         f"{rate['rate'] * 100:.1f}% [{low * 100:.0f}-{high * 100:.0f}] ({rate['n']}/{rate['of']})"
     )
+
+
+def _by_reason_order(counts: dict[str, int]) -> list[tuple[str, int]]:
+    order = [*SECOND_PASS_REASONS, "unknown"]
+    return sorted(
+        counts.items(), key=lambda kv: (order.index(kv[0]) if kv[0] in order else len(order), kv[0])
+    )
+
+
+def _with_second_pass(why: str, miss: dict[str, Any]) -> str:
+    """A miss's reason, saying which pass it came from once a second pass ran: the refusal
+    shown is the first pass's, and the second pass's own reason follows it."""
+    reason = miss.get("second_pass_reason")
+    if reason is None:
+        return why
+    if reason == "query_failed":
+        return f"{why} (second pass)"
+    label = SECOND_PASS_LABELS.get(reason, reason)
+    parts = []
+    if miss.get("second_pass_fills"):
+        parts.append(f"fills: {', '.join(miss['second_pass_fills'])}")
+    if miss.get("second_pass_issue_codes"):
+        parts.append(f"codes: {', '.join(miss['second_pass_issue_codes'])}")
+    more = f" ({'; '.join(parts)})" if parts else ""
+    return f"first pass: {why}; second pass: {label}{more}"
 
 
 def render_markdown(report: dict[str, Any]) -> str:
@@ -431,6 +519,25 @@ def render_markdown(report: dict[str, Any]) -> str:
             lines.append(f"Why: {floor['cause']}")
         if floor["next"]:
             lines.append(f"Next: {floor['next']}")
+    if report.get("second_pass"):
+        lines += [
+            "",
+            "## Second pass: why it did not answer",
+            "",
+            "Every ask that went to the second pass, refusal questions included.",
+            "",
+            "| Schema | System | Model | Gold | Ran | Answered | Not answered, by reason |",
+            "|---|---|---|---|---|---|---|",
+        ]
+        for row in report["second_pass"]:
+            reasons = ", ".join(
+                f"{SECOND_PASS_LABELS.get(reason, reason)}: {n}"
+                for reason, n in _by_reason_order(row["not_answered"])
+            )
+            lines.append(
+                f"| {row['schema']} | {row['system']} | {row['model']} | {row['gold']} "
+                f"| {row['ran']} | {row['answered']} | {reasons or 'none'} |"
+            )
     # Old name kept: scripts/check_replay_report.py compares against the frozen replay report.
     lines += ["", "## Ledgerline misses", ""]
     if not report["misses"]:
@@ -438,6 +545,7 @@ def render_markdown(report: dict[str, Any]) -> str:
     for miss in report["misses"]:
         fallback = "asked instead of answering" if miss["outcome"] == "clarified" else "rows differ"
         why = miss["refusal"] or miss["error"] or ", ".join(miss["issue_codes"]) or fallback
+        why = _with_second_pass(why, miss)
         lines.append(
             f"- `{miss['item_id']}` ({miss['schema']}, {miss['gold']}, trial {miss['trial']}"
             f"{'' if miss['system'] == 'ledgerline' else ', ' + miss['system']}): "

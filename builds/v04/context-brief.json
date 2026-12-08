@@ -1,18 +1,16 @@
 {
   "mode": "pr",
-  "purpose": "PR 5 of the v0.4 accuracy plan: two more kinds of question for the second pass, median and percentiles per group, and grouping on top of a two-step (per) summary; plus a fix to the two-fill agreement check. Live gate: 70 to 73 of 96 v0.3 questions right, wrong among answered 4.4%.",
-  "mechanism": "askwell/core/intent.py: a percentile metric with a fixed percentile between 0 and 100 exclusive; median and percentile allowed per group in grouped summaries and date series; outer group_by over a per stage. askwell/core/features.py: switches grouped_stats and per_group, on by default, in SECOND_PASS_SLOTS. askwell/core/validate.py: checks and refusals (percentile_misuse; outer group fields must be fixed on each per-group; no nested per, no order/limit inside per, no percentile of a percentile). askwell/core/sqlbuild.py: percentile built by hand on both engines with Postgres percentile_cont's linear interpolation; percentile 50 uses the existing median; grouped medians and outer grouping over the per CTE. askwell/pipeline/prompt.py: interpret-second-v3 with examples and refusals for both. askwell/pipeline/service.py: two fills agree when they return the same rows; rows are compared in order only when both fills sort them (or either is a date series), on both the second-pass and first-pass agreement paths. askwell/pipeline/describe.py, web/src/front.ts, trace.ts: plain words for percentiles and outer grouping.",
-  "decisions": "Percentile uses linear interpolation (Postgres percentile_cont) built by hand so SQLite and Postgres agree. Outer grouping is refused when the outer field can vary inside a per-group, rather than splitting or double-counting groups. The agreement check compares as multisets when only one fill sorts, since an unsorted fill's row order is arbitrary; rejected: ignoring order always (two fills that sort differently still disagree). Still out of reach: aging buckets as rows (h3-058 is the second pass's one wrong question).",
-  "readers": "README and ADRs: people running or evaluating Askwell. Comments: the next maintainer of the validator, SQL builder and pipeline.",
+  "purpose": "PR 6 of the v0.4 accuracy plan (the checkpoint): the eval records why the second pass did not answer, so lost answers can be explained, and the checkpoint decisions (no round two; freeze next).",
+  "mechanism": "askwell/bench/systems.py: for an ask that went to the second pass and did not answer, the eval record gets second_pass_reason (model_refused, fill_invalid, fills_disagreed, query_failed, budget_stopped), second_pass_fills (each fill: valid, refused, invalid, stopped, unknown) and second_pass_issue_codes; one reason wins in a fixed order when fills end differently. askwell/bench/report.py and report_schema.py (evals/report.schema.json regenerated): a 'Second pass: why it did not answer' section counts asks sent to the second pass, answered, and non-answers by reason per schema, system, model and gold file; miss lines show the first pass's refusal and the second pass's reason; the fields and section appear only when a second pass ran; old reports show the reason as unknown. In the eval, a run-level budget stop aborts the run before a record is written, so budget_stopped appears only with a per-ask budget. No change to what Askwell answers, refuses or logs.",
+  "decisions": "Record the reason in the eval detail only; the service already knew it. Rejected: answering when one fill is valid and the other refused (PR 3's one-fill run raised wrong answers to 6.6%). Rejected: round two of question types before the freeze (plan.md Checkpoint).",
+  "readers": "README Evaluation section and docs: people reading or rerunning Askwell's evaluation. Comments: the next maintainer of the bench code.",
   "base": "origin/main",
   "docMap": [
-    {"behavior": "median and percentile per group, outer grouping over per, their switches and refusals", "docs": ["README.md", "docs/adr/ADR-009-two-step-median.md"]},
-    {"behavior": "two-fill agreement compares in order only when both fills sort", "docs": ["README.md"]},
-    {"behavior": "interpret-second-v3 and its replay keys", "docs": ["docs/rerecord.md"]},
-    {"behavior": "the gate result", "docs": ["README.md"]}
+    {"behavior": "second-pass non-answer reasons in eval records and reports", "docs": ["README.md"]},
+    {"behavior": "the checkpoint and the PR 6 gate", "docs": ["README.md"]}
   ],
   "untouchable": [
-    "builds/**", "PRODUCT.md", "docs/build-log.md",
+    "builds/**", "PRODUCT.md", "docs/build-log.md", "docs/adr/**",
     "evals/gold/**", "evals/reports/**", "evals/runs/**", "evals/recordings/**", "evals/triage/**", "evals/*.yaml", "evals/*.json"
   ]
 }
