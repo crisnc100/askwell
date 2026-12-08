@@ -1158,7 +1158,7 @@ function checkSection(sources: HTMLDetailsElement, reports: HTMLDetailsElement, 
       sources,
       fold(
         "notes",
-        "Every wrong answer and refusal, explained",
+        "Every question it missed, explained",
         "The triage file holds a hand-written note on every question Askwell missed: what went wrong and the cause.",
         triage ? h("p", {}, repoLink("evals/triage/fieldservice.yaml", "evals/triage/fieldservice.yaml")) : null,
       ),
