@@ -31,6 +31,7 @@ GOLD_FILES = (
     "spider_selection_v03.py",
     "spider_ids_v03.json",
     "holdout-v03.jsonl",
+    "holdout-v04.jsonl",
 )
 REVISION_HEADING = re.compile(r"^## Revision (\d+) — (\d{4}-\d{2}-\d{2})$", re.MULTILINE)
 
