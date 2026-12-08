@@ -171,13 +171,11 @@
   }
 }
 
-.compare,
-.details {
+.band {
   margin: 0 var(--gutter);
   padding-top: 72px;
 }
-.compare h2,
-.details h2 {
+.band h2 {
   margin: 0 0 16px;
   font-size: clamp(1.5rem, 1.2rem + 1vw, 2rem);
   font-weight: 760;
@@ -186,56 +184,17 @@
   line-height: 1.15;
   text-wrap: balance;
 }
-.compare > p,
-.details > p {
+.prose {
   margin: 0 0 20px;
   max-width: 68ch;
   font-size: 1.0625rem;
   text-wrap: pretty;
 }
-.compare > p:last-child {
-  margin: 20px 0 0;
-}
-
-.compare-ledger {
-  width: 100%;
-  max-width: 920px;
-  border-collapse: collapse;
-}
-.compare-ledger thead th {
-  padding: 0 16px 8px;
-  border-bottom: 2px solid var(--red);
-  text-align: left;
-  font-size: 0.8125rem;
-  font-weight: 750;
-  font-stretch: 112%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-.compare-ledger thead td {
-  border-bottom: 2px solid var(--red);
-}
-.compare-ledger tbody th,
-.compare-ledger td {
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--red);
-  vertical-align: baseline;
-  text-align: left;
-}
-.compare-ledger tbody th {
-  padding-left: 0;
-  width: 40%;
-  font-size: 1rem;
-  font-weight: 650;
-}
-.compare-ledger td + td,
-.compare-ledger th + th {
-  border-left: 1px solid var(--red);
-}
-.compare-ledger td strong {
-  color: var(--red);
+.band h3 {
+  margin: 0 0 4px;
   font-size: 1.1875rem;
-  font-weight: 820;
+  font-weight: 740;
+  line-height: 1.25;
 }
 .small {
   font-size: 0.875rem;
@@ -449,7 +408,510 @@ code {
   font-weight: 650;
 }
 
+/* The missed limit sits inside the statement's frame, under the figures it qualifies, on
+   the same red rules: it is part of the audited result, not a footnote. */
+.limit {
+  padding: 18px 28px 20px;
+  border-bottom: 1px solid var(--red);
+}
+.limit p {
+  margin: 0;
+  max-width: 72ch;
+  font-size: 1.0625rem;
+  text-wrap: pretty;
+}
+.limit .limit-head {
+  margin-bottom: 4px;
+  font-weight: 780;
+  font-stretch: 104%;
+}
+.limit.is-over .limit-head {
+  color: var(--red);
+}
+.limit .limit-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  margin-top: 10px;
+  font-size: 0.9375rem;
+}
+.limit-links a {
+  text-decoration-color: var(--blue);
+}
+
+/* Bar charts: square-edged tracks on slip white, one ink per system. Askwell is solid ink,
+   the AI writing SQL is an outlined bar, the earlier code is hatched. */
+.charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px 56px;
+  max-width: 1100px;
+}
+.chart {
+  margin: 0;
+  padding: 18px 0 0;
+  border-top: var(--rule);
+}
+.chart figcaption {
+  margin-bottom: 14px;
+}
+.chart figcaption p {
+  margin: 0;
+  font-size: 0.9375rem;
+  color: var(--ink-soft);
+}
+.bars,
+.stacks,
+.range-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bar-row {
+  display: grid;
+  grid-template-columns: minmax(0, 9.5rem) minmax(0, 1fr) 4.5rem;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 7px 0;
+}
+.bar-label {
+  font-size: 0.9375rem;
+  font-weight: 650;
+  line-height: 1.25;
+}
+.bar-note {
+  font-weight: 400;
+  color: var(--ink-soft);
+}
+.bar-value {
+  font-size: 1.1875rem;
+  font-weight: 820;
+  font-stretch: 92%;
+  text-align: right;
+  font-variant-numeric: tabular-nums slashed-zero;
+}
+[data-bar="final"] .bar-value {
+  color: var(--red);
+}
+.track {
+  position: relative;
+  display: block;
+  height: 22px;
+  border: 1px solid var(--ink);
+  background: var(--field);
+}
+.track i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(var(--share) * 100%);
+  background: var(--ink-soft);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='6'%3E%3Cpath d='M-1 7L7 -1' stroke='%23f1f5f1' stroke-width='1.4'/%3E%3C/svg%3E");
+  transform-origin: left center;
+  animation: grow 760ms var(--ease-out) both;
+}
+.track i.is-askwell {
+  background: var(--ink);
+}
+.track i.is-direct {
+  box-sizing: border-box;
+  border: 2px solid var(--ink);
+  background: var(--field);
+}
+.bar-row:nth-child(2) .track i {
+  animation-delay: 60ms;
+}
+.bar-row:nth-child(3) .track i {
+  animation-delay: 120ms;
+}
+.bar-row:nth-child(4) .track i {
+  animation-delay: 180ms;
+}
+.has-limit .track::after {
+  content: "";
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  left: calc(var(--at) * 100%);
+  border-left: 2px dashed var(--red);
+}
+.limit-row {
+  padding: 0;
+}
+.limit-caption {
+  position: relative;
+  display: block;
+  height: 1.3em;
+}
+.limit-caption span {
+  position: absolute;
+  left: calc(var(--at) * 100%);
+  transform: translateX(-50%);
+  color: var(--red);
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-stretch: 115%;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.refusals {
+  margin: 20px 0 0;
+  max-width: 72ch;
+}
+
+/* Stacked bars: every answer, split by outcome. */
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.legend .seg {
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--ink);
+}
+.stacks {
+  max-width: 1100px;
+  border-top: var(--rule);
+}
+.stack-row {
+  display: grid;
+  grid-template-columns: minmax(0, 9.5rem) minmax(0, 1fr);
+  gap: 4px 14px;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--blue);
+}
+.stack {
+  display: flex;
+  height: 30px;
+  border: 1px solid var(--ink);
+  background: var(--field);
+  overflow: hidden;
+}
+.stack .seg {
+  flex: 0 0 calc(var(--share) * 100%);
+  transform-origin: left center;
+  animation: grow 760ms var(--ease-out) both;
+}
+.stack .seg + .seg {
+  border-left: 1px solid var(--field);
+}
+.stack-said {
+  grid-column: 2;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums slashed-zero;
+}
+.seg {
+  display: block;
+}
+.seg-right {
+  background: var(--ink);
+}
+.seg-refused {
+  background-color: var(--field);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='6'%3E%3Cpath d='M-1 7L7 -1' stroke='%233c4149' stroke-width='1'/%3E%3C/svg%3E");
+}
+.seg-asked {
+  background: var(--blue);
+}
+.seg-failed {
+  background: var(--paper-deep);
+}
+.seg-wrong {
+  background: var(--red);
+}
+
+.kinds,
+.aside {
+  max-width: 1100px;
+  margin-top: 44px;
+}
+.kinds .prose,
+.aside .prose {
+  margin-bottom: 12px;
+}
+.kind-list {
+  margin: 0;
+  border-top: 2px solid var(--red);
+}
+.kind {
+  display: grid;
+  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+  gap: 6px 32px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--red);
+}
+.kind dt {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font-weight: 700;
+}
+.kind dt strong {
+  min-width: 1.4ch;
+  color: var(--red);
+  font-size: clamp(1.75rem, 1.35rem + 1.3vw, 2.5rem);
+  font-weight: 820;
+  font-stretch: 92%;
+  line-height: 1;
+  font-variant-numeric: tabular-nums slashed-zero;
+}
+.kind dd {
+  margin: 0;
+  max-width: 62ch;
+  text-wrap: pretty;
+}
+.one-run {
+  color: var(--red);
+}
+.aside .small {
+  margin: 0;
+}
+
+/* Predictions: a band for the predicted range and a mark for the measured value. */
+.ranges {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px 56px;
+  max-width: 1100px;
+}
+.ranges > div {
+  padding-top: 18px;
+  border-top: var(--rule);
+}
+.ranges h3 {
+  margin-bottom: 10px;
+}
+.range-row {
+  display: grid;
+  grid-template-columns: minmax(0, 9.5rem) minmax(0, 1fr);
+  gap: 4px 14px;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--blue);
+}
+.range-label {
+  font-size: 0.9375rem;
+  font-weight: 650;
+  line-height: 1.25;
+}
+.range-track {
+  position: relative;
+  display: block;
+  height: 18px;
+  border-bottom: 1px solid var(--ink);
+}
+.band-range {
+  position: absolute;
+  top: 3px;
+  bottom: 0;
+  left: calc(var(--from) * 100%);
+  width: calc((var(--to) - var(--from)) * 100%);
+  background-color: var(--paper-deep);
+  border: 1px solid var(--ink-soft);
+  border-bottom: 0;
+}
+.band-mark {
+  position: absolute;
+  top: -3px;
+  bottom: -4px;
+  left: calc(var(--at) * 100%);
+  width: 3px;
+  margin-left: -1.5px;
+  background: var(--red);
+  animation: drop 420ms var(--ease-out) both;
+}
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.range-said {
+  grid-column: 2;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums slashed-zero;
+}
+.range-said strong {
+  color: var(--ink);
+  font-weight: 760;
+}
+.verdict {
+  font-weight: 750;
+  font-stretch: 112%;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-size: 0.75rem;
+  color: var(--blue);
+}
+.verdict-above,
+.verdict-below {
+  color: var(--red);
+}
+.held {
+  max-width: 1100px;
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.held li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--blue);
+  font-size: 0.9375rem;
+}
+
+/* The data: a ledger of plain facts, term left, sentence right. */
+.facts {
+  max-width: 1100px;
+  margin: 0 0 28px;
+  border-top: var(--rule);
+}
+.facts dt {
+  padding-top: 14px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-stretch: 115%;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+.facts dd {
+  margin: 0;
+  padding: 4px 0 14px;
+  max-width: 72ch;
+  border-bottom: 1px solid var(--blue);
+  font-size: 1.0625rem;
+  text-wrap: pretty;
+}
+@media (min-width: 861px) {
+  .facts {
+    display: grid;
+    grid-template-columns: 14rem minmax(0, 1fr);
+  }
+  .facts dt,
+  .facts dd {
+    border-bottom: 1px solid var(--blue);
+  }
+  .facts dt {
+    padding: 16px 0;
+  }
+  .facts dd {
+    padding: 14px 0;
+    max-width: none;
+  }
+}
+
+.doc-list {
+  max-width: 1100px;
+  margin: 0 0 32px;
+  padding: 0;
+  list-style: none;
+  border-top: var(--rule);
+}
+.doc-list li {
+  display: grid;
+  grid-template-columns: 10rem minmax(0, 1fr) minmax(0, 1fr);
+  gap: 4px 20px;
+  align-items: baseline;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--blue);
+}
+.doc-list a {
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+  text-decoration-color: var(--blue);
+}
+
+.history {
+  max-width: 1100px;
+  margin: 0 0 28px;
+  padding: 0;
+  list-style: none;
+  border-top: var(--rule);
+}
+.history li {
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr) auto;
+  gap: 4px 20px;
+  align-items: baseline;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--blue);
+}
+.history-version {
+  font-weight: 820;
+  font-stretch: 104%;
+}
+.history-links {
+  display: flex;
+  gap: 16px;
+  font-size: 0.9375rem;
+}
+.history-links a {
+  text-decoration-color: var(--blue);
+}
+
 @media (max-width: 860px) {
+  .limit {
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+  .charts,
+  .ranges {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bar-row {
+    grid-template-columns: minmax(0, 1fr) 4rem;
+  }
+  .bar-row .bar-label {
+    grid-column: 1 / -1;
+  }
+  .limit-row .bar-label {
+    display: none;
+  }
+  .stack-row,
+  .range-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .stack-said,
+  .range-said {
+    grid-column: 1;
+  }
+  .kind {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .doc-list li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .history li {
+    grid-template-columns: 3rem minmax(0, 1fr);
+  }
+  .history-links {
+    grid-column: 2;
+  }
   .head {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -467,26 +929,16 @@ code {
   .line dt {
     padding-top: 0;
   }
-  .compare-ledger thead th,
-  .compare-ledger td {
-    padding-left: 10px;
-    padding-right: 10px;
-  }
-  .compare-ledger tbody th {
-    width: auto;
-    font-size: 0.9375rem;
-  }
-  .compare-ledger td strong {
-    font-size: 1.0625rem;
-  }
-  .compare,
-  .details {
+  .band {
     padding-top: 56px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .stamp.is-down {
+  .stamp.is-down,
+  .track i,
+  .stack .seg,
+  .band-mark {
     animation: none;
   }
 }

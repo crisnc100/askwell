@@ -24,17 +24,30 @@ const LABELS = [
 
 test("the results page renders every schema of every committed report", async ({ page, request }) => {
   expect(reports.length).toBeGreaterThan(0);
-  // With no report named, the reports fold opens on the headline v0.3 held-out report,
-  // where the fieldservice floor is not met.
+  // With no report named, the reports fold opens on the headline v0.4 sealed-set report.
   await page.goto("/results/");
   await page.locator("#reports > summary").click();
   await expect(
-    page.locator("#reports").getByRole("heading", { level: 3, name: "Benchmark results: v03-holdout", exact: true }),
+    page.locator("#reports").getByRole("heading", { level: 3, name: "Benchmark results: v04-final-on", exact: true }),
   ).toBeVisible();
+  await expect(page.getByRole("note")).toHaveText("Measured with a real model.");
+  const fieldservice = page.locator('#reports section.schema[data-schema="fieldservice"]');
+  await expect(fieldservice).toHaveCount(1);
+  const headline = reports.find((r) => r.id === "v04-final-on")!.data;
+  const headlineRows = headline.table.filter((r: { schema: string }) => r.schema === "fieldservice");
+  expect(headlineRows.length).toBeGreaterThan(0);
+  await expect(fieldservice.locator("table.metrics tbody tr")).toHaveCount(headlineRows.length);
+  for (const row of headlineRows) {
+    const first = fieldservice.locator(`tr[data-system="${row.system}"][data-model="${row.model}"] td`).first();
+    await expect(first).toContainText(`${row.execution_accuracy.n} of ${row.execution_accuracy.of}`);
+    await expect(first).toContainText(`${(row.execution_accuracy.rate * 100).toFixed(1)}%`);
+  }
+  await expect(fieldservice.locator("tr[data-system=\"ledgerline\"] td").first()).toContainText("209 of 288");
+  // The v0.3 held-out report, named, still shows its fieldservice floor not met.
+  await page.goto("/results/?report=v03-holdout");
   await expect(page.locator('section.schema[data-schema="fieldservice"] .floor')).toContainText(
     "Floor not met on the v0.3 held-out questions",
   );
-  await expect(page.getByRole("note")).toHaveText("Measured with a real model.");
 
   for (const { id, data } of reports) {
     await page.goto(`/results/?report=${encodeURIComponent(id)}`);

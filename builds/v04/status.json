@@ -1,4 +1,1 @@
-{
-  "f1": {"status": "fixed"}, "f3": {"status": "fixed"},
-  "x1": {"status": "deferred", "reason": "Fixed in 094be87 (h4-006, h4-031 before, h4-048 and h4-050 retagged misread where the form can express them; before keeps grammar_gap where only the second pass could); no later pass of this review reads a fix-check fix, so the slice at the tip reviews it.", "fix": "Retag expressible refusals as misread."}
-}
+{"f1": {"status": "fixed"}, "f2": {"status": "fixed"}}

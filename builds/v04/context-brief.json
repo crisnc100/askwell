@@ -1,13 +1,13 @@
 {
   "mode": "pr",
-  "purpose": "PR 7 of the v0.4 accuracy plan: freeze and measure on the sealed v0.4 set, after the per-database Spider/CSV checks with the second pass on, with predictions written first. ADR-010 records predictions against results.",
-  "mechanism": "evals/gold/holdout-v04.jsonl is the opened sealed set (gold revision 10): 96 in-schema, 12 should-refuse, 12 out-of-schema, 10 ambiguous; evals/gold/manifest.py lists it in GOLD_FILES so its hash is checked; scripts/check_holdout.py lists it among the seen sets a new held-out set is compared against. Reports: evals/reports/v04-final-before (main 6aa2a01), v04-final-on (final, with the one-shot baseline in the same run), v04-final-sonnet (1 trial), v04-spider-new-on and v04-spider-csv-on. Results (ADR-010): before 58/96 right, 9.0% wrong among answered; final 71/96, 6.3% (above the 5% limit, published as measured per the pre-registered rule); one-shot 72/96, 16.4%, refusal recall 71/72; Sonnet 1 trial 69/96, 5.5%.",
-  "decisions": "Predictions committed before opening (builds/v04/predictions.md); scoring strict (right values in another layout count as wrong); published as measured above 5%; Sonnet ran 1 trial instead of 3 because of cost. Rejected: any tuning after opening.",
-  "readers": "README Results and Evaluation: people evaluating Askwell. Comments: maintainers of the gold manifest and holdout check.",
+  "purpose": "PR 8 of the v0.4 accuracy plan: rebuild the Results page so it leads with the sealed v0.4 result, explains the breakdown and the data in plain words, shows predictions against results, and links every report; every number read from the committed report JSON.",
+  "mechanism": "web/results/index.html + web/src/results.ts load evals/reports/v04-final-on, v04-final-before, v04-final-sonnet and the four v04 Spider/CSV report JSON files and render: a statement (right, wrong among answered, refusals, the 5% miss), compare bars (Askwell, AI writing SQL, before), a 288-answer breakdown, the wrong answers by kind (a typed mapping of question ids to ADR-010's three kinds; unmapped ones show as not yet explained), ambiguous and Sonnet lines, predictions as bands (ranges typed from builds/v04/predictions.md, checked by a test), the data section, source links, and history (v0.3, v0.2). Any summary built from several reports shows only when all loaded, otherwise names the missing report. web/src/value-source.ts points the cost calculator at v04-final-on (held-out) and v04-pr6-seen-on (seen). New Playwright specs: web/e2e/results-v04.spec.ts, results-partial.spec.ts.",
+  "decisions": "Breakdown counts answers (288) because only that level exists for the one-shot system; the wrong-answer kinds are ADR-010's reading typed once; prediction ranges typed once and test-checked against predictions.md. Rejected: hand-typed headline numbers; a backend endpoint.",
+  "readers": "README Results and the web section: people evaluating Askwell; comments in web/src: the next maintainer of the Results page.",
   "base": "origin/main",
   "docMap": [
-    {"behavior": "the headline results now come from the sealed v0.4 set", "docs": ["README.md"]},
-    {"behavior": "holdout-v04 is a frozen gold file and a seen set", "docs": ["README.md", "evals/gold/README.md"]}
+    {"behavior": "the Results page leads with the sealed v0.4 result and reads its numbers from the v04 reports", "docs": ["README.md"]},
+    {"behavior": "the cost calculator reads v04-final-on and v04-pr6-seen-on", "docs": ["README.md"]}
   ],
-  "untouchable": ["builds/**", "PRODUCT.md", "docs/build-log.md", "docs/adr/**", "evals/gold/*.jsonl", "evals/gold/MANIFEST.json", "evals/gold/CHANGELOG.md", "evals/reports/**", "evals/runs/**", "evals/recordings/**", "evals/triage/**", "evals/*.yaml", "evals/*.json"]
+  "untouchable": ["builds/**", "PRODUCT.md", "DESIGN.md", "docs/build-log.md", "docs/adr/**", "evals/**", "web/e2e/**"]
 }
