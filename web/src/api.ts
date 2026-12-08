@@ -102,6 +102,8 @@ export interface Answer {
   refusal: string | null;
   explanation: { message: string; suggestion: string } | null;
   clarification?: Clarification | null;
+  // The tables and fields the server kept from the AI for this ask, when any were.
+  hidden?: string[];
 }
 
 export class ApiError extends Error {
@@ -180,6 +182,11 @@ export const DEMO_SCHEMA = "fieldservice";
 
 export const demo = {
   examples: () => call<string[]>("GET", `/schemas/${DEMO_SCHEMA}/examples`),
-  ask: (question: string) =>
-    call<Answer>("POST", "/ask", JSON.stringify({ schema_id: DEMO_SCHEMA, question })),
+  // `hidden` goes only when something is switched off, so a plain ask is sent as before.
+  ask: (question: string, hidden: string[] = []) =>
+    call<Answer>(
+      "POST",
+      "/ask",
+      JSON.stringify(hidden.length ? { schema_id: DEMO_SCHEMA, question, hidden } : { schema_id: DEMO_SCHEMA, question }),
+    ),
 };

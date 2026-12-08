@@ -1,0 +1,10 @@
+{
+  "customers": ["id"],
+  "invoices": ["id", "work_order_id"],
+  "parts": ["id"],
+  "sites": ["id", "customer_id"],
+  "technicians": ["id"],
+  "users": ["id"],
+  "work_order_parts": ["id", "work_order_id", "part_id"],
+  "work_orders": ["id", "site_id", "technician_id"]
+}
