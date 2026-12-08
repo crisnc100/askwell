@@ -43,6 +43,7 @@ SEEN = (
     ROOT / "evals" / "gold" / "fieldservice.jsonl",
     ROOT / "evals" / "gold" / "holdout-v02.jsonl",
     ROOT / "evals" / "gold" / "holdout-v03.jsonl",
+    ROOT / "evals" / "gold" / "holdout-v04.jsonl",
 )
 RUN = 6
 DEFAULT_COUNTS = {"in_schema": 96, "out_of_schema": 12, "should_refuse": 12, "ambiguous": 10}

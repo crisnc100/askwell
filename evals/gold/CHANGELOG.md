@@ -50,3 +50,7 @@ v0.4 held-out set sealed as pending, before any v0.4 code: holdout-v04.jsonl, sh
 ## v0.4 held-out seal (orchestrator, 2026-12-05)
 - Writer brief builds/v04/holdout-writer-brief.md, sha256 b10dcf35ec3f721abae1700f0b8467cc55d287b0111b8ea9f59dd983930dffe3, read before the run.
 - holdout-v04.jsonl written blind by gpt-6.2-sol (codex exec, high effort) in an empty folder outside the repo, with only the brief and the read-only database role. 130 items: 96 in_schema (36 easy, 33 medium, 27 difficult), 12 out_of_schema, 12 should_refuse, 10 ambiguous. check_holdout (holdout-v03 now among the seen sets): 0 problems after 8 questions were reworded for 6-word overlap (question text only; meaning, gold and other fields unchanged); 0 tie-rule rejections.
+
+## Revision 10 — 2026-12-08
+
+Open the sealed v0.4 held-out set after builds/v04/predictions.md was committed (fd7adcc). Written blind; not seen by anyone building v0.4.
