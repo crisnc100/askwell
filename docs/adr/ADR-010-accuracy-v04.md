@@ -2,8 +2,8 @@
 
 ## Context
 
-On v0.3's held-out set Askwell answered 64.6% of in-schema questions right on Claude Haiku
-5.5, and the one-shot baseline (the model writes SQL itself) answered 81.9%. Most of
+On v0.3's held-out set Askwell answered 62 of 96 in-schema questions right on Claude Haiku
+5.5, and the one-shot baseline (the model writes SQL itself) answered 78 of 96. Most of
 Askwell's misses were refusals of questions the form could not express. The goal was to
 raise questions right while keeping the rule that the model fills a typed form, never
 writes SQL and never sees rows, with at most 5% wrong among answered.
@@ -13,8 +13,8 @@ writes SQL and never sees rows, with at most 5% wrong among answered.
 - **Route, don't grow the first prompt.** The first pass (interpret-v4) is unchanged. Only
   its refusals go to a second pass with a richer form, behind `second_pass`.
 - **Two fills must agree.** The second pass fills the form twice; code runs both and
-  answers only when they return the same rows (in order only when both fills sort).
-  Otherwise the first pass's refusal stands.
+  answers only when they return the same rows, compared in order when both fills sort or
+  either is a date series. Otherwise the first pass's refusal stands.
 - **New optional slots, applied by code in a fixed order:** zero-inclusive related totals,
   arithmetic between metrics, three-field computed values, share of a group's total, top
   N within each group, median and percentiles per group, and grouping over a two-step
