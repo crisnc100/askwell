@@ -52,39 +52,39 @@ model answers; [Results](#results) has its measured accuracy.
 
 ## Results
 
-`http://localhost:8000/results/` shows how often Askwell is right, confidently wrong,
-and what it does when unsure, beside direct SQL writing. Fieldservice, prompt `interpret-v3`, live, 3 trials, right in most:
+`http://localhost:8000/results/` charts the runs. v0.4 ([ADR-010](docs/adr/ADR-010-accuracy-v04.md)):
+fieldservice, sealed set, live Haiku 5.5, 3 trials, right in most:
 
-| | Askwell | One-shot |
-|---|---|---|
-| Held-out questions right | 62/96 | 78/96 |
-| Held-out wrong among answered, pooled | 8/193 | 19/255 |
-| Seen questions right | 40/43 | |
-
-Untriaged Spider, wrong among answered:
-
-| Database | Askwell | Switches off | CSV upload |
+| | Right of 96 | Wrong among answered | Refusal recall |
 |---|---|---|---|
-| cre_Doc_Template_Mgt | 1/50 | 1/47 | 1/44 |
-| student_transcripts_tracking | 12/44 | 10/39 | 9/37 |
-| tvshow | 6/48 | 0/39 | 3/34 |
-| world_1 | 6/42 | 6/36 | 4/26 |
+| Askwell | 71 | 14/223 (6.3%) | 72/72 |
+| One-shot | 72 | 42/256 (16.4%) | 71/72 |
+| No second pass | 58 | 17/188 (9.0%) | 72/72 |
+| Sonnet 5.5, **1 trial** | 69 | 4/73 (5.5%) | 24/24 |
 
-`interpret-v4` [replay](#evaluation) scored 41/43.
+Askwell's 6.3% wrong is above the 5% limit, published as measured
+([reports](evals/reports/v04-final-on.md)).
+
+Spider, wrong among answered, 1 trial ([registry init](evals/reports/v04-spider-new-on.md),
+[CSV upload](evals/reports/v04-spider-csv-on.md)):
+
+| Database | Registry init | CSV upload |
+|---|---|---|
+| cre_Doc_Template_Mgt | 0/50 | 1/46 |
+| student_transcripts_tracking | 10/38 | 11/39 |
+| tvshow | 5/47 | 3/34 |
+| world_1 | 6/43 | 5/28 |
 
 *Held-out* questions came after the code froze; *seen* ones shaped it
-([docs/failures/](docs/failures/README.md)).
+([docs/failures/](docs/failures/README.md)). v0.4's set was opened once; v0.3's is now seen.
 
 ## Read more
 
-- [docs/product-brief.md](docs/product-brief.md): the problem, who it is for, what it
-  does and does not do.
-- [docs/adr/](docs/adr/README.md): each design decision, with a prediction made before
-  the code and the measured result.
-- [docs/build-log.md](docs/build-log.md): how v0.1 was built, and what reviews caught.
-- [evals/reports/](evals/reports/): the live runs and `sim-1`, run earlier on
-  simulated answers.
-- The sections below: each part of the system in detail.
+- [docs/product-brief.md](docs/product-brief.md): the problem and who it is for.
+- [docs/adr/](docs/adr/README.md): each decision, its prediction and the result.
+- [docs/build-log.md](docs/build-log.md): how v0.1 was built.
+- [evals/reports/](evals/reports/): the live runs and `sim-1`.
+- The sections below: each part in detail.
 
 ## Setup details
 
@@ -343,8 +343,8 @@ page shows the two readings as buttons; picking one shows its answer and sends
 `POST /ask/pick` (`/api/workspace/ask/pick` for a workspace) with the `trace_id` and the
 index, which records the choice on that ask's `clarified` row in the audit log.
 
-It stays off because it failed its gate. On the 96 held-out fieldservice questions, three
-live trials, it was right on 56 against 63 with it off, and wrong among answered on 5/171
+It stays off because it failed its gate. On the 96 in-schema questions of v0.3's set (seen
+since), three live trials, it was right on 56 against 63 with it off, and wrong among answered on 5/171
 against 5/191 ([off](evals/reports/v04-agree-off.md), [on](evals/reports/v04-agree-on.md)).
 Both fills tend to make the same mistake, so agreement rarely catches a wrong answer and
 often turns a right one into a question.
@@ -436,7 +436,7 @@ column is refused as if it did not exist. Related totals and `has` filters left-
 their many-to-one links, so a condition such as "its technician's name is empty" can
 hold for a row with an empty link; a condition that needs a value still drops it.
 
-On the 96 held-out fieldservice questions, three live trials, with `second_agree` it was
+On the 96 in-schema questions of v0.3's set (seen since), three live trials, with `second_agree` it was
 right on 73 against 63 with the second pass off, and wrong among answered on 7/224
 (3.1%) against 5/191 (2.6%); refusal recall stayed 72/72
 ([off](evals/reports/v04-agree-off.md), [on](evals/reports/v04-pr6-on.md)). The second
@@ -447,7 +447,7 @@ scored 43/43, wrong among answered on 2/129
 ([report](evals/reports/v04-pr6-seen-on.md)). Most of its non-answers are the model
 refusing both fills on questions the form cannot express, or the 72 refusal items, which
 should be refused; the eval report names the reason for each (see Evaluation). The Spider and CSV-upload per-database
-rule of ADR-008 has not been measured for it yet.
+rule of ADR-008 is measured in [Results](#results).
 
 The validator (`askwell/core/validate.py`) checks an intent against the registry. It
 never raises for a bad intent; it returns typed errors such as `unknown_field`,
@@ -547,7 +547,8 @@ benchmark; its data is downloaded, never committed. See
 [evals/gold/README.md](evals/gold/README.md) and
 [ADR-006](docs/adr/ADR-006-benchmark-methodology.md).
 
-The Results tables are `interpret-v3`'s. The committed `interpret-v4` replay covers
+The Results tables are v0.4 runs: first pass `interpret-v4`, second pass
+`interpret-second-v3`. The committed `interpret-v4` replay covers
 one trial on the seen fieldservice questions. It scored 41/43 right, with 1/42 wrong
 among answered and 24/24 correct refusals, meeting the 5% wrong-answer floor.
 ([Replay report](evals/reports/replay-fieldservice.md))
@@ -597,7 +598,7 @@ The live run `select-2026-11-11` compared four OpenRouter models on fieldservice
 ([report](evals/reports/select-2026-11-11.md)), and `select-haiku-2026-11-11` measured
 Claude Haiku 5.5, the default, with v0.1 on the seen questions: 35/43 right and 2 of 37
 answered wrong, 1 trial ([report](evals/reports/select-haiku-2026-11-11.md),
-[ADR-004](docs/adr/ADR-004-model-choice.md)). [Results](#results) shows the v0.3 runs.
+[ADR-004](docs/adr/ADR-004-model-choice.md)). [Results](#results) shows the v0.4 runs.
 Before a key existed, the simulated run
 `sim-1` ([evals/reports/sim-1.md](evals/reports/sim-1.md)) checked the pipeline and the
 scoring. Every answer in it was written by claude-haiku-5-5 standing in for

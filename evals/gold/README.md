@@ -5,7 +5,7 @@ code existed, so the eval is not fitted to what the intent can express.
 
 The files listed under `files` in `MANIFEST.json` are frozen, and it holds the SHA-256 of
 each one; a test fails if any hash is off. A set that is written but not yet released is
-listed under `pending` with its hash only (see `holdout-v04.jsonl` below). To change a frozen file, run
+listed under `pending` with its hash only. To change a frozen file, run
 
     uv run python -m evals.gold.manifest --update --reason "why the gold had to change"
 
@@ -88,8 +88,8 @@ code.
 
 `uv run python -m scripts.check_holdout <file.jsonl>` checks a new held-out file before
 its hash is committed; the orchestrator runs it, never the writer. Besides the checks its
-docstring lists, it treats `fieldservice.jsonl`, `holdout-v02.jsonl` and `holdout-v03.jsonl`
-as the seen questions, so no new question may share a 6-word run with them. The default
+docstring lists, it treats `fieldservice.jsonl`, `holdout-v02.jsonl`, `holdout-v03.jsonl` and
+`holdout-v04.jsonl` as the seen questions, so no new question may share a 6-word run with them. The default
 counts are 96 in_schema, 12 out_of_schema, 12 should_refuse and 10 ambiguous; `--counts`
 takes three or four numbers, and a missing fourth means no ambiguous items. For ambiguous
 items every reading must run read-only, return the same non-empty result twice and differ
@@ -99,10 +99,12 @@ flagged, because the scorer compares only the first `row_cap` rows (1,000 by def
 ## `holdout-v04.jsonl`
 
 The v0.4 held-out set: 130 items (96 in_schema, 12 out_of_schema, 12 should_refuse,
-10 ambiguous). A separate writer wrote it before any v0.4 code. It stays outside the
-repo until the code freezes, so no builder can tune to it, and only its SHA-256 is
-committed, under `pending` in `MANIFEST.json` (revision 9). `--promote` will move it into
-the frozen files and refuses a file whose hash differs from the pending one.
+10 ambiguous). Another vendor's model wrote it blind, before any v0.4 code, and it stayed
+outside the repo until the code froze, so no builder could tune to it. Its hash was
+committed under `pending` first (revision 9); `--promote` then moved it into the frozen
+files (revision 10) and refuses a file whose hash differs from the pending one. It was
+opened once, for [ADR-010](../../docs/adr/ADR-010-accuracy-v04.md), and is now a seen set:
+a later round needs a new sealed one.
 
 ## `spider_ids.json`
 
