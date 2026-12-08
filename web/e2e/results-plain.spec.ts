@@ -41,9 +41,12 @@ test("the three plain answers render with the measured numbers", async ({ page }
   const missed = [...outcomes.values()].filter((o) => o.length >= 2);
   expect(missed.length).toBe(rightNow.of - rightNow.n);
   const refusedMost = missed.filter((o) => o.filter((x) => x === "refused").length * 2 > o.length).length;
-  // The misses turned down in every trial are a subset of those turned down in most.
+  // The misses turned down in every trial are a subset of those turned down in most. The
+  // sealed v0.4 report is frozen, so the counts are also pinned to their known values: a
+  // faulty count fails here even where the page shares the fault.
   const refusedAll = missed.filter((o) => o.length === now.trials && o.every((x) => x === "refused")).length;
-  expect(refusedAll).toBeGreaterThan(0);
+  expect(refusedAll).toBe(18);
+  expect(refusedMost).toBe(20);
   expect(refusedAll).toBeLessThanOrEqual(refusedMost);
   await expect(rightLine.locator(".means")).toHaveText(
     `About level with letting the AI write the SQL itself (${right(now, "oneshot").n} of ${right(now, "oneshot").of}). ` +
