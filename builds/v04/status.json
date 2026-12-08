@@ -1,1 +1,3 @@
-{}
+{
+  "x1": {"status": "deferred", "reason": "Fixed in the README commit after the fix check (the fields' coverage, failed-query miss lines and old failed records stated exactly); no later pass of this review reads a fix-check fix, so the slice at the tip reviews it.", "fix": "State the coverage exactly."}
+}

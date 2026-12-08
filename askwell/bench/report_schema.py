@@ -94,6 +94,11 @@ class Floor(_Strict):
     next: str | None
 
 
+SecondPassReason = Literal[
+    "model_refused", "fill_invalid", "fills_disagreed", "query_failed", "budget_stopped", "unknown"
+]
+
+
 class Miss(_Strict):
     """An Askwell item that was not answered correctly, with its triage tag."""
 
@@ -112,6 +117,25 @@ class Miss(_Strict):
         "grammar_gap", "misread", "validator_false_reject", "builder_bug", "gold_issue", "untriaged"
     ]
     note: str
+    # Set only when a second pass ran and did not answer; `refusal` is then the first
+    # pass's. "unknown" marks records made before the reason was recorded.
+    second_pass_reason: SecondPassReason | None = None
+    second_pass_fills: list[Literal["valid", "refused", "invalid", "stopped", "unknown"]] = Field(
+        default_factory=list[Literal["valid", "refused", "invalid", "stopped", "unknown"]]
+    )
+    second_pass_issue_codes: list[str] = Field(default_factory=list[str])
+
+
+class SecondPassRow(_Strict):
+    """Asks that went to the second pass, and why those it did not answer were not."""
+
+    schema_: str = Field(alias="schema")
+    system: str
+    model: str
+    gold: str
+    ran: int = Field(ge=0)
+    answered: int = Field(ge=0)
+    not_answered: dict[SecondPassReason, int]
 
 
 class BaselineWin(_Strict):
@@ -161,6 +185,8 @@ class Report(_Strict):
     )
     # Runs of more than one trial only (builds/v03/plan.md, "How results are reported").
     question_level: list[QuestionLevel] = Field(default_factory=list[QuestionLevel])
+    # Runs with the second pass on only.
+    second_pass: list[SecondPassRow] = Field(default_factory=list[SecondPassRow])
 
 
 def json_schema() -> str:

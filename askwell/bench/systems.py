@@ -77,6 +77,75 @@ class System(Protocol):
     def answer(self, item: EvalItem, trial: int, guard: BudgetGuard | None) -> SystemAnswer: ...
 
 
+# Why a second pass that ran did not answer. Reports read "unknown" for records made
+# before the reason was recorded.
+QUERY_FAILED_REASON = "query_failed"
+SECOND_PASS_REASONS = (
+    "model_refused",
+    "fill_invalid",
+    "fills_disagreed",
+    QUERY_FAILED_REASON,
+    "budget_stopped",
+)
+
+
+def _fill_outcome(fill: dict[str, Any]) -> str:
+    """How one second-pass fill ended: valid, stopped (budget), refused (the model said
+    the question cannot be answered), invalid (no valid intent after its retry), or
+    unknown when its validation holds no attempt."""
+    if fill.get("ok"):
+        return "valid"
+    if fill.get("stopped") is not None:
+        return "stopped"
+    attempts = fill.get("attempts") or []
+    if not attempts:
+        return "unknown"
+    last = attempts[-1]
+    if last.get("parse_error") is not None or last.get("issues"):
+        return "invalid"
+    return "refused"
+
+
+def _attempt_codes(attempt: dict[str, Any]) -> list[str]:
+    if attempt.get("parse_error") is not None:
+        return ["parse_error"]
+    return [i["code"] for i in attempt.get("issues") or []]
+
+
+def second_pass_why(second: dict[str, Any]) -> dict[str, Any]:
+    """Why a second pass that ran did not answer, read from its validation: one of
+    SECOND_PASS_REASONS, each fill's outcome, and the issue codes of its invalid fills
+    ("parse_error" when an answer did not parse). A one-fill second pass is its own fill.
+    A mixed pair reads as its most final cause (a stop, then a refusal, then an invalid
+    fill); the fill outcomes keep the rest."""
+    fills: list[dict[str, Any]] = second.get("fills") or [second]
+    outcomes = [_fill_outcome(f) for f in fills]
+    codes = sorted(
+        {
+            code
+            for fill, outcome in zip(fills, outcomes, strict=True)
+            if outcome == "invalid"
+            for attempt in fill.get("attempts") or []
+            for code in _attempt_codes(attempt)
+        }
+    )
+    if second.get("stopped") is not None or "stopped" in outcomes:
+        reason = "budget_stopped"
+    elif second.get("disagreed"):
+        reason = "fills_disagreed"
+    elif "refused" in outcomes:
+        reason = "model_refused"
+    elif "invalid" in outcomes:
+        reason = "fill_invalid"
+    else:
+        reason = "unknown"
+    return {
+        "second_pass_reason": reason,
+        "second_pass_fills": outcomes,
+        "second_pass_issue_codes": codes,
+    }
+
+
 class AskwellSystem:
     # The system id the frozen reports and run checkpoints were recorded under.
     name = "ledgerline"
@@ -107,11 +176,13 @@ class AskwellSystem:
         attempts = result.validation.get("attempts", [])
         # Set only when a second pass ran, so earlier records read the same. A second
         # pass whose query failed found an intent but did not answer.
-        second: dict[str, str] = {}
-        if "first_pass" in result.validation:
-            second = {"second_pass": "failed" if error is not None else "answered"}
+        second: dict[str, Any] = {}
+        if "first_pass" in result.validation and error is None:
+            second = {"second_pass": "answered"}
+        elif "first_pass" in result.validation:
+            second = {"second_pass": "failed", "second_pass_reason": QUERY_FAILED_REASON}
         elif "second_pass" in result.validation:
-            second = {"second_pass": "refused"}
+            second = {"second_pass": "refused", **second_pass_why(result.validation["second_pass"])}
         clarification_rows = (
             [[tuple(r) for r in option.rows] for option in result.clarification.options]
             if result.clarification is not None

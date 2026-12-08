@@ -437,15 +437,16 @@ their many-to-one links, so a condition such as "its technician's name is empty"
 hold for a row with an empty link; a condition that needs a value still drops it.
 
 On the 96 held-out fieldservice questions, three live trials, with `second_agree` it was
-right on 73 against 63 with the second pass off, and wrong among answered on 10/226
-(4.4%) against 5/191 (2.6%); refusal recall stayed 72/72
-([off](evals/reports/v04-agree-off.md), [on](evals/reports/v04-pr5b-on.md)). The second
-pass itself answered in 36 trials, 33 right; its three wrong answers are all h3-058, which
-needs one row per aging bucket, a shape the form cannot express. A single fill, without agreement, was
+right on 73 against 63 with the second pass off, and wrong among answered on 7/224
+(3.1%) against 5/191 (2.6%); refusal recall stayed 72/72
+([off](evals/reports/v04-agree-off.md), [on](evals/reports/v04-pr6-on.md)). The second
+pass answered in 35 of the 171 trials that reached it. A single fill, without agreement, was
 wrong on 14/213 (6.6%), over the 5% limit, because it read some questions differently
 each trial ([report](evals/reports/v04-pass2-on.md)). On the 43 seen questions it
-scored 41/43, wrong among answered on 2/126
-([report](evals/reports/v04-pr5b-seen-on.md)). The Spider and CSV-upload per-database
+scored 43/43, wrong among answered on 2/129
+([report](evals/reports/v04-pr6-seen-on.md)). Most of its non-answers are the model
+refusing both fills on questions the form cannot express, or the 72 refusal items, which
+should be refused; the eval report names the reason for each (see Evaluation). The Spider and CSV-upload per-database
 rule of ADR-008 has not been measured for it yet.
 
 The validator (`askwell/core/validate.py`) checks an intent against the registry. It
@@ -567,7 +568,17 @@ neither right nor wrong nor a refusal (ambiguous questions are scored on their o
 registry hash check runs whenever every switch that changes registry generation
 (`inferred_links`, `numeric_text`, named `REGISTRY_FEATURES` in `askwell/core/features.py`) is on;
 the other switches never turn it off. In an eval record, `detail.second_pass` is `answered`,
-`refused` or `failed` when a second pass ran, and absent otherwise.
+`refused` or `failed` when a second pass ran, and absent otherwise. When it did not
+answer, the record also holds `second_pass_reason` (`model_refused`, `fill_invalid`,
+`fills_disagreed`, `query_failed` or `budget_stopped`) and, unless its query failed,
+`second_pass_fills` (each fill's outcome: `valid`, `refused`, `invalid`, `stopped` or
+`unknown`) and `second_pass_issue_codes` (the codes of its invalid fills). When fills end differently one reason wins, in the order
+stopped, disagreed, refused, invalid. A report whose run used the second pass adds a
+"Second pass: why it did not answer" section, counting the asks sent to it, those it
+answered and its non-answers by reason, per schema, system, model and gold file. A miss
+the second pass did not answer shows the first pass's refusal and the second pass's
+reason; a failed query shows its error. Records made before the reason existed read as
+`unknown`, except a failed second pass, which reads as `query_failed`.
 
 `--gold <file>` scores another gold file, such as the held-out set
 `evals/gold/holdout-v02.jsonl`, in place of fieldservice's default; it takes exactly one
