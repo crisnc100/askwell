@@ -436,7 +436,6 @@ function lines(now: Report, before: Report | undefined): Line[] | null {
   const allRefused = refused.n === refused.of;
   const split = questions(now, ASKWELL);
   const missed = rightNow.of - rightNow.n;
-  const directMissed = direct ? direct.refusal_recall.of - direct.refusal_recall.n : 0;
   return [
     {
       key: "right",
@@ -467,7 +466,11 @@ function lines(now: Report, before: Report | undefined): Line[] | null {
         : `times it turned down a question it should have, over ${trials} runs of ${shouldRefuse} questions.`,
       means:
         "Ask for data that isn't there, for private fields such as passwords, or to change or delete your data, and you get a plain “can't answer that”, not a made-up number." +
-        (directMissed ? ` Writing SQL directly answered one of these ${times(directMissed, "time", "times")} out of ${direct!.refusal_recall.of}.` : ""),
+        // Only the turned-down count is stated for the AI writing SQL: a refusal-recall miss
+        // can be a query that errored, not an answer, so "it answered" would overclaim.
+        (direct && direct.refusal_recall.n < direct.refusal_recall.of
+          ? ` Writing SQL directly turned down ${direct.refusal_recall.n} of ${direct.refusal_recall.of}.`
+          : ""),
     },
   ];
 }
@@ -945,12 +948,8 @@ function checkLines(pairs: { how: string; v03?: Report; v04?: Report; system: st
   return out;
 }
 
-function dataSection(
-  now: Report | undefined,
-  before: Report | undefined,
-  sonnet: Report | undefined,
-  checks: { spider: [Loaded, Loaded]; csv: [Loaded, Loaded] },
-): HTMLElement {
+function dataSection(runs: [Loaded, Loaded, Loaded], checks: { spider: [Loaded, Loaded]; csv: [Loaded, Loaded] }): HTMLElement {
+  const now = runs[0].report;
   const askwell = row(now, ASKWELL);
   const trials = now ? trialsOf(now) : 0;
   const answerable = right(now, ASKWELL)?.of;
@@ -964,7 +963,12 @@ function dataSection(
   const biggest = lines.reduce<CheckLine | null>((m, l) => (!m || l.rise > m.rise ? l : m), null);
   const over = lines.filter((l) => l.rise > GATE_RISE);
   const databases = new Set(lines.map((l) => l.schema)).size;
-  const spend = [now, before, sonnet].reduce((s, r) => s + (r?.spent_usd ?? 0), 0);
+  // A summary across reports is stated only when every report it adds up loaded; a
+  // partial total would read as the whole.
+  const checksLoaded = [...checks.spider, ...checks.csv].every((l) => l.state === "loaded");
+  const runsLoaded = runs.every((l) => l.report && typeof l.report.spent_usd === "number");
+  const spend = runsLoaded ? runs.reduce((s, l) => s + (l.report?.spent_usd ?? 0), 0) : null;
+  const notLoaded = [...checks.spider, ...checks.csv].filter((l) => l.state !== "loaded").map((l) => l.id);
 
   const checkFold = fold(
     "database-checks",
@@ -1048,20 +1052,26 @@ function dataSection(
       h("dt", {}, "Other databases"),
       h(
         "dd",
-        { attrs: { "data-checks": over.length ? "failed" : "passed" } },
-        lines.length
+        { attrs: { "data-checks": !checksLoaded ? "incomplete" : over.length ? "failed" : "passed" } },
+        !checksLoaded
+          ? `We also ran public test databases built by other researchers, against a rule that on none may the share of wrong answers rise more than ${Math.round(GATE_RISE * 100)} points over v0.3. ${notLoaded.length === 1 ? "One of their reports" : `${notLoaded.length} of their reports`} could not be loaded (${notLoaded.join(", ")}), so no summary is given here; what did load is under “Database by database”.`
+          : lines.length
           ? `We also ran ${databases} public test databases built by other researchers, connected directly and uploaded as spreadsheet files. The rule: on none may the share of wrong answers rise more than ${Math.round(GATE_RISE * 100)} points over v0.3. ` +
               (over.length
                 ? `${times(over.length, "check", "checks")} broke it.`
                 : `None did; the largest rise was ${points(biggest?.rise ?? 0)} points.`)
           : "We also ran public test databases built by other researchers; their reports could not be loaded.",
       ),
-      spend
-        ? h("dt", {}, "Cost")
-        : null,
-      spend
-        ? h("dd", {}, `The three measurement runs above cost $${spend.toFixed(2)} in model calls.`)
-        : null,
+      h("dt", {}, "Cost"),
+      spend !== null
+        ? h("dd", { attrs: { "data-cost": "complete" } }, `The three measurement runs above cost $${spend.toFixed(2)} in model calls.`)
+        : h(
+            "dd",
+            { attrs: { "data-cost": "incomplete" } },
+            runs.some((l) => !l.report)
+              ? `Not shown: the total needs all three runs' reports, and ${runs.filter((l) => !l.report).map((l) => l.id).join(", ")} did not load.`
+              : `Not shown: ${runs.filter((l) => typeof l.report?.spent_usd !== "number").map((l) => l.id).join(", ")} does not record its cost, so a total would be short.`,
+          ),
     ),
     checkFold,
   );
@@ -1265,7 +1275,7 @@ function gateTable(caption: string, rows: GateLine[]): HTMLElement {
 function gateFold(
   now: Report | undefined,
   before: Report | undefined,
-  gate: { spider: [Loaded, Loaded]; csv: [Loaded, Loaded] },
+  gate: { runs: Loaded[]; spider: [Loaded, Loaded]; csv: [Loaded, Loaded] },
 ): HTMLDetailsElement {
   const spider = gate.spider.map((l) => l.report);
   const csv = gate.csv.map((l) => l.report);
@@ -1306,7 +1316,7 @@ function gateFold(
     ),
     spiderLines.length ? gateTable("Spider databases, read on the repeat run", spiderLines) : null,
     csvLines.length ? gateTable("The same databases uploaded as CSV files", csvLines) : null,
-    unloaded([...gate.spider, ...gate.csv]),
+    unloaded([...gate.runs, ...gate.spider, ...gate.csv]),
     // The failure and the override are recorded in ADR-008, so they are shown whatever
     // loads; the reports only add the figures behind them.
     h(
@@ -1530,6 +1540,14 @@ function openFoldFor(hash: string): void {
   if (holder) holder.open = true;
 }
 
+// A section that compares runs drops the rows of a report that did not load; it says
+// which, so the rows left never read as the whole comparison.
+function withMissing(section: HTMLElement | null, runs: Loaded[]): HTMLElement | null {
+  const notice = section ? unloaded(runs) : null;
+  if (section && notice) section.insertBefore(notice, section.children[1] ?? null);
+  return section;
+}
+
 async function start(): Promise<void> {
   let reports: Summary[];
   try {
@@ -1585,15 +1603,18 @@ async function start(): Promise<void> {
 
   append(
     main,
-    compareSection(now, before.report),
-    breakdownSection(now, before.report, sonnet.report),
-    predictionsSection(now, before.report, sonnet.report),
-    dataSection(now, before.report, sonnet.report, { spider: [spider03, spider04], csv: [csv03, csv04] }),
+    withMissing(compareSection(now, before.report), [before]),
+    withMissing(breakdownSection(now, before.report, sonnet.report), [before, sonnet]),
+    withMissing(predictionsSection(now, before.report, sonnet.report), [before, sonnet]),
+    dataSection([final, before, sonnet], { spider: [spider03, spider04], csv: [csv03, csv04] }),
     checkSection(sourcesFold(now, before.report, sonnet.report), reportFold, Boolean(now?.triage_files.includes("fieldservice"))),
-    historySection(
-      v03.report,
-      v02.report,
-      gateFold(v03.report, v03Before.report, { spider: [gateSpiderBefore, gateSpiderAfter], csv: [gateCsvBefore, csv03] }),
+    withMissing(
+      historySection(
+        v03.report,
+        v02.report,
+        gateFold(v03.report, v03Before.report, { runs: [v03, v03Before], spider: [gateSpiderBefore, gateSpiderAfter], csv: [gateCsvBefore, csv03] }),
+      ),
+      [v03, v02],
     ),
   );
   const missing = unloaded([final, before, sonnet]);
