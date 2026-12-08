@@ -71,6 +71,7 @@ interface Report {
   notes: string[];
   status: string;
   trials?: number;
+  spent_usd?: number;
   table: Row[];
   ambiguous?: AmbiguousRow[];
   question_level?: QuestionLevel[];
@@ -87,24 +88,78 @@ interface Summary {
 
 type MetricKey = Exclude<keyof Row, "schema" | "system" | "model" | "trials" | "asked_instead_of_answering_rate">;
 
-// The committed reports the plain statement is read from. ADR-008 names them: the v0.3
-// held-out run and the same questions on the code before v0.3, then the deploy gate's
-// untriaged Spider runs (the gated repeat is the one the gate was read on) and its CSV runs.
-const HEADLINE = "v03-holdout";
-const BEFORE = "v03-holdout-before";
+// The v0.4 runs ADR-010 reports: the sealed set on the final code (Askwell and the model
+// writing SQL directly, in one run), on main before v0.4, and on Claude Sonnet 5.5.
+const FINAL = "v04-final-on";
+const BEFORE = "v04-final-before";
+const SONNET = "v04-final-sonnet";
+// The per-database checks, each read against v0.3's first read of the same databases, as
+// builds/v04/gate-spider.md compares them.
+const CHECKS = {
+  spider: { v03: "v03-spider-new", v04: "v04-spider-new-on", system: "ledgerline", how: "Connected directly" },
+  csv: { v03: "v03-csv-new", v04: "v04-spider-csv-on", system: "askwell_csv", how: "Uploaded as CSV files" },
+};
+// v0.3's own reports, kept for the history section and its release check.
+const V03 = "v03-holdout";
+const V03_BEFORE = "v03-holdout-before";
+const V02 = "v02-holdout";
 const GATE = {
   spider: { before: "v03-spider-new-before", after: "v03-spider-new-gated", system: "ledgerline" },
   csv: { before: "v03-csv-new-before", after: "v03-csv-new", system: "askwell_csv" },
 };
-// The gate's rule is written in ADR-008, not in any report: per database, the wrong rate
-// among answered may rise by at most 5 points.
+// The limits are written in plan.md and predictions.md, not in any report: at most 5% wrong
+// among answered, and per database a rise of at most 5 points over the earlier version.
+const LIMIT = 0.05;
 const GATE_RISE = 0.05;
-const ADR_008 = "https://github.com/crisnc100/askwell/blob/main/docs/adr/ADR-008-accuracy-v03.md";
+const REPO = "https://github.com/crisnc100/askwell/blob/main/";
+const ADR_008 = `${REPO}docs/adr/ADR-008-accuracy-v03.md`;
+const ADR_010 = `${REPO}docs/adr/ADR-010-accuracy-v04.md`;
+const PREDICTIONS = `${REPO}builds/v04/predictions.md`;
 // Askwell's system id, as recorded in the committed reports.
 const ASKWELL = "ledgerline";
 const DIRECT = "oneshot";
 
-// Each metric in the order the table shows it, with the words a reader needs to read it.
+// The kinds ADR-010 sorts the final run's wrong answers into. The report tags each miss
+// with a triage cause; these plain kinds are ADR-010's reading of those notes. Counts are
+// taken from the report's misses, never from here.
+const WRONG_KINDS: { key: string; label: string; means: string; items: string[] }[] = [
+  {
+    key: "layout",
+    label: "Right values, other layout",
+    means:
+      "The numbers were right but laid out differently from the answer key: percentages where it had fractions, or one row of columns where it had one row each. The rule written before measuring counts these as wrong.",
+    items: ["h4-035", "h4-051"],
+  },
+  {
+    key: "empty",
+    label: "An empty answer",
+    means:
+      "Asked to group records by a name, it kept records that share a name apart, so every group held one record and the answer came back with no rows. The form can't group by the name alone yet.",
+    items: ["h4-091"],
+  },
+  {
+    key: "misread",
+    label: "Misread the question",
+    means:
+      "It put a condition in the wrong place, grouped by a code without the name, or dropped a condition.",
+    items: ["h4-009", "h4-025", "h4-018"],
+  },
+];
+
+// builds/v04/predictions.md, committed before the sealed set was opened. Ranges are in
+// percent (points for the Sonnet gain); web/e2e/results-v04.spec.ts checks them against
+// the file.
+const PREDICTED: { run: "before" | "final" | "direct"; measure: "right" | "wrong"; lo: number; hi: number }[] = [
+  { run: "final", measure: "right", lo: 67, hi: 74 },
+  { run: "final", measure: "wrong", lo: 3, hi: 6 },
+  { run: "before", measure: "right", lo: 62, hi: 67 },
+  { run: "before", measure: "wrong", lo: 2, hi: 5 },
+  { run: "direct", measure: "right", lo: 74, hi: 82 },
+  { run: "direct", measure: "wrong", lo: 7, hi: 12 },
+];
+const PREDICTED_SONNET_GAIN = { lo: 3, hi: 10 };
+const PREDICTED_REFUSALS = 0.95;
+
 const METRICS: { key: MetricKey; label: string; better: "higher" | "lower"; definition: string }[] = [
   {
     key: "execution_accuracy",
@@ -199,16 +254,33 @@ function jsonLink(id: string): HTMLElement {
   return h("a", { class: "json", attrs: { href: jsonHref(id) } }, `evals/reports/${id}.json`);
 }
 
+function repoLink(path: string, text: string, cls = "repo"): HTMLElement {
+  return h("a", { class: cls, attrs: { href: `${REPO}${path}` } }, text);
+}
+
+function reportLink(id: string, text = `evals/reports/${id}.md`): HTMLElement {
+  return repoLink(`evals/reports/${id}.md`, text);
+}
+
 function row(report: Report | undefined, system: string, schema?: string): Row | undefined {
   return report?.table.find((r) => r.system === system && (schema === undefined || r.schema === schema));
 }
 
+// Questions right in most trials. A one-trial run carries no question level, and there
+// a question's single answer is the trial, so execution accuracy is the same count.
 function right(report: Report | undefined, system: string): Rate | undefined {
-  return report?.question_level?.find((q) => q.system === system)?.right;
+  const level = report?.question_level?.find((q) => q.system === system)?.right;
+  if (level) return level;
+  const r = row(report, system);
+  return report && r && trialsOf(report) === 1 ? r.execution_accuracy : undefined;
 }
 
 function trialsOf(report: Report): number {
   return report.trials ?? row(report, ASKWELL)?.trials ?? 1;
+}
+
+function times(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
 }
 
 async function getJson<T>(path: string): Promise<T> {
@@ -256,6 +328,90 @@ function unloaded(results: Loaded[]): HTMLElement | null {
   );
 }
 
+// What happened to each answerable question, by the outcome of most of its trials. A
+// question is missed when it was not right in most trials; it then counts under the miss
+// outcome it had most often. Returned only when the miss records account for exactly the
+// question-level misses, so the counts can't disagree with the headline.
+interface Questions {
+  right: number;
+  refused: number;
+  wrong: number;
+  other: number;
+  of: number;
+}
+
+function questions(report: Report, system: string): Questions | null {
+  const level = right(report, system);
+  if (!level) return null;
+  const trials = trialsOf(report);
+  const needed = Math.floor(trials / 2) + 1;
+  const byItem = new Map<string, string[]>();
+  for (const m of report.misses) {
+    if ((m.system ?? ASKWELL) !== system) continue;
+    byItem.set(m.item_id, [...(byItem.get(m.item_id) ?? []), m.outcome]);
+  }
+  const missed = [...byItem.values()].filter((outcomes) => outcomes.length > trials - needed);
+  if (missed.length !== level.of - level.n) return null;
+  const out: Questions = { right: level.n, refused: 0, wrong: 0, other: 0, of: level.of };
+  for (const outcomes of missed) {
+    const refused = outcomes.filter((o) => o === "refused").length;
+    const wrong = outcomes.filter((o) => o === "wrong").length;
+    if (refused > wrong && refused + wrong === outcomes.length) out.refused += 1;
+    else if (wrong > refused && refused + wrong === outcomes.length) out.wrong += 1;
+    else out.other += 1;
+  }
+  return out;
+}
+
+// Every answer to an answerable question, over every trial, split by what came back.
+// The parts are read from the report's own counts and must add up to the whole.
+interface Answers {
+  right: number;
+  refused: number;
+  asked: number;
+  failed: number;
+  wrong: number;
+  of: number;
+}
+
+function answers(r: Row | undefined): Answers | null {
+  if (!r) return null;
+  const of = r.execution_accuracy.of;
+  const out: Answers = {
+    right: r.execution_accuracy.n,
+    refused: r.false_refusal_rate.n,
+    asked: r.asked_instead_of_answering_rate?.n ?? 0,
+    // Tried, but returned no rows to judge: the query failed to run.
+    failed: r.coverage.n - r.wrong_answer_rate_given_answered.of,
+    wrong: r.wrong_answer_rate_given_answered.n,
+    of,
+  };
+  const sum = out.right + out.refused + out.asked + out.failed + out.wrong;
+  return sum === of && out.failed >= 0 ? out : null;
+}
+
+interface Kind {
+  key: string;
+  label: string;
+  means: string;
+  trials: number;
+  items: string[];
+}
+
+// The final run's wrong answers sorted into ADR-010's kinds. A wrong answer to a question
+// no kind names is kept in its own "not yet explained" line rather than dropped.
+function wrongKinds(report: Report): Kind[] {
+  const wrong = report.misses.filter((m) => (m.system ?? ASKWELL) === ASKWELL && m.outcome === "wrong");
+  const kinds: Kind[] = WRONG_KINDS.map((k) => ({ ...k, trials: 0, items: [] }));
+  const other: Kind = { key: "other", label: "Not yet explained", means: "A wrong answer ADR-010 does not sort into a kind.", trials: 0, items: [] };
+  for (const m of wrong) {
+    const known = WRONG_KINDS.findIndex((k) => k.items.includes(m.item_id));
+    const kind = known >= 0 ? kinds[known] : other;
+    kind.trials += 1;
+    if (!kind.items.includes(m.item_id)) kind.items.push(m.item_id);
+  }
+  return [...kinds, other].filter((k) => k.trials > 0);
+}
 
 interface Line {
   key: string;
@@ -265,50 +421,42 @@ interface Line {
   means: string;
 }
 
-// Of the questions Askwell got wrong at question level (missed in more than half its
-// trials), how many it turned down in every trial. Shown only when the miss records
-// account for exactly the question-level misses, so the two counts can't disagree.
-function missesRefused(report: Report, rightNow: Rate, trials: number): { refused: number; missed: number } | null {
-  const byItem = new Map<string, string[]>();
-  for (const m of report.misses) {
-    if ((m.system ?? ASKWELL) !== ASKWELL) continue;
-    byItem.set(m.item_id, [...(byItem.get(m.item_id) ?? []), m.outcome]);
-  }
-  const needed = Math.floor(trials / 2) + 1;
-  const missed = [...byItem.values()].filter((outcomes) => outcomes.length > trials - needed);
-  if (missed.length !== rightNow.of - rightNow.n) return null;
-  const refused = missed.filter((o) => o.length === trials && o.every((x) => x === "refused")).length;
-  return { refused, missed: missed.length };
-}
-
 function lines(now: Report, before: Report | undefined): Line[] | null {
   const askwell = row(now, ASKWELL);
+  const direct = row(now, DIRECT);
   const rightNow = right(now, ASKWELL);
   if (!askwell || !rightNow) return null;
   const rightBefore = right(before, ASKWELL);
+  const rightDirect = right(now, DIRECT);
   const wrongBefore = row(before, ASKWELL)?.wrong_answer_rate_given_answered;
   const wrong = askwell.wrong_answer_rate_given_answered;
   const refused = askwell.refusal_recall;
   const trials = trialsOf(now);
   const shouldRefuse = refused.of / trials;
   const allRefused = refused.n === refused.of;
-  const refusedMisses = missesRefused(now, rightNow, trials);
+  const split = questions(now, ASKWELL);
+  const missed = rightNow.of - rightNow.n;
+  const directMissed = direct ? direct.refusal_recall.of - direct.refusal_recall.n : 0;
   return [
     {
       key: "right",
       ask: "How often it's right",
       figure: `${rightNow.n} of ${rightNow.of}`,
-      detail: `questions it had never seen${rightBefore ? `, up from ${rightBefore.n} before v0.3` : ""}.`,
+      detail: `questions it had never seen${rightBefore ? `, up from ${rightBefore.n} before this round of work` : ""}.`,
       means:
-        `Most questions your data can answer get the right answer. When one doesn't, it is usually because Askwell said it couldn't answer${refusedMisses ? ` (${refusedMisses.refused} of the ${refusedMisses.missed} misses)` : ""}, not because it guessed.`,
+        `${rightDirect ? `About level with letting the AI write the SQL itself (${rightDirect.n} of ${rightDirect.of}). ` : ""}` +
+        (split && split.refused > split.wrong
+          ? `Of the ${missed} it missed, it said it couldn't answer ${split.refused}, rather than guess.`
+          : "When it misses, it usually says it couldn't answer rather than guess."),
     },
     {
       key: "wrong",
       ask: "How often it's confidently wrong",
       figure: `About ${oneIn(wrong)}`,
-      detail: `answers it gave was wrong${wrongBefore ? `, down from ${oneIn(wrongBefore)} before v0.3` : ""}.`,
-      means:
-        "A number it hands you is very likely right, and every answer comes with the SQL behind it, so the rare wrong one can be checked.",
+      detail: `answers it gave was wrong (${pct(wrong.rate ?? 0)})${wrongBefore ? `, down from ${oneIn(wrongBefore)} before` : ""}.`,
+      means: direct
+        ? `Letting the AI write the SQL itself: about ${oneIn(direct.wrong_answer_rate_given_answered)}. Every answer shows the SQL behind it, so a wrong one can be checked.`
+        : "Every answer shows the SQL behind it, so a wrong one can be checked.",
     },
     {
       key: "unsure",
@@ -318,7 +466,8 @@ function lines(now: Report, before: Report | undefined): Line[] | null {
         ? `questions it should not answer: it said so every time, in all ${trials} runs, instead of guessing.`
         : `times it turned down a question it should have, over ${trials} runs of ${shouldRefuse} questions.`,
       means:
-        "Ask for data that isn't there, for private fields such as passwords, or to change or delete your data, and you get a plain “can't answer that”, not a made-up number.",
+        "Ask for data that isn't there, for private fields such as passwords, or to change or delete your data, and you get a plain “can't answer that”, not a made-up number." +
+        (directMissed ? ` Writing SQL directly answered one of these ${times(directMissed, "time", "times")} out of ${direct!.refusal_recall.of}.` : ""),
     },
   ];
 }
@@ -331,6 +480,28 @@ function stamp(now: Report): HTMLElement | null {
     { class: "stamp", attrs: { "aria-hidden": "true" } },
     h("span", { class: "stamp-word" }, "Measured"),
     h("span", { class: "stamp-value" }, `${trials} ${trials === 1 ? "run" : "runs"}`),
+  );
+}
+
+// The 5% limit was set before the questions were opened. When the measured rate is over
+// it, the statement says so in the same frame as the figure.
+function limitNote(now: Report): HTMLElement | null {
+  const wrong = row(now, ASKWELL)?.wrong_answer_rate_given_answered;
+  if (!wrong || wrong.rate === null) return null;
+  const over = wrong.rate > LIMIT;
+  return h(
+    "div",
+    { class: `limit${over ? " is-over" : ""}`, attrs: { "data-limit": over ? "missed" : "met" } },
+    h("p", { class: "limit-head" }, over ? "It missed its own limit." : "It kept within its own limit."),
+    h(
+      "p",
+      {},
+      `Before the questions were opened, we set a limit of ${Math.round(LIMIT * 100)}% wrong answers and wrote down what we expected. It came in at ${pct(wrong.rate)}: ${wrong.n} wrong of ${wrong.of} answers. `,
+      over
+        ? "We publish it as measured and tuned nothing on these questions. Every wrong answer is explained below."
+        : "Every wrong answer is explained below.",
+    ),
+    h("p", { class: "limit-links" }, h("a", { attrs: { href: "#wrong-kinds" } }, "What it got wrong"), h("a", { attrs: { href: PREDICTIONS } }, "The predictions, written first"), h("a", { attrs: { href: ADR_010 } }, "The decision record")),
   );
 }
 
@@ -354,9 +525,13 @@ function renderStatement(now: Report | undefined, before: Report | undefined): v
   const askwell = row(now, ASKWELL);
   const trials = trialsOf(now);
   const answerable = right(now, ASKWELL)?.of;
+  const ambiguous = now.ambiguous?.find((a) => a.system === ASKWELL);
   if (askwell && answerable !== undefined) {
     const refuse = askwell.refusal_recall.of / trials;
-    lead.textContent = `We asked it ${answerable + refuse} questions it had never seen, ${trials} times each: ${answerable} the data could answer, and ${refuse} it should turn down.`;
+    const unclear = ambiguous ? ambiguous.items / ambiguous.trials : 0;
+    lead.textContent =
+      `We asked it ${answerable + refuse + unclear} questions nobody building it had seen, ${trials} times each: ` +
+      `${answerable} the data could answer, ${refuse} it should turn down${unclear ? `, and ${unclear} with more than one fair reading` : ""}.`;
   }
 
   const list = h("dl", { class: "lines" });
@@ -376,6 +551,7 @@ function renderStatement(now: Report | undefined, before: Report | undefined): v
   append(
     statement,
     list,
+    limitNote(now),
     h(
       "div",
       { class: "statement-foot" },
@@ -385,8 +561,8 @@ function renderStatement(now: Report | undefined, before: Report | undefined): v
         now.simulation || now.status !== "complete"
           ? "These figures are not from a finished measurement with a real model. "
           : `Measured with a real model, ${trials} runs of every question. `,
-        "Every figure here is read from a measurement report saved with the code. ",
-        h("a", { attrs: { href: "#sources" } }, "Where each figure comes from"),
+        "Every figure on this page is read from a measurement report saved with the code. ",
+        h("a", { attrs: { href: "#check" } }, "Check every number"),
       ),
       mark,
     ),
@@ -397,62 +573,499 @@ function renderStatement(now: Report | undefined, before: Report | undefined): v
   }
 }
 
-
-function comparison(now: Report | undefined): HTMLElement | null {
-  const askwell = row(now, ASKWELL);
-  const direct = row(now, DIRECT);
-  const askwellRight = right(now, ASKWELL);
-  const directRight = right(now, DIRECT);
-  if (!now || !askwell || !direct || !askwellRight || !directRight) return null;
-  const trials = trialsOf(now);
-  const refusedCell = (r: Rate) =>
-    r.n === r.of ? `All ${r.of / trials}` : `${r.n} of ${r.of} times`;
-  const wrongCell = (r: Rate) =>
-    h("td", {}, h("strong", {}, `About ${oneIn(r)}`), h("span", { class: "small" }, ` (${pct(r.rate ?? 0)})`));
-  const tableRows: [string, HTMLElement, HTMLElement][] = [
-    [
-      "Questions it got right",
-      h("td", {}, h("strong", {}, `${askwellRight.n} of ${askwellRight.of}`)),
-      h("td", {}, h("strong", {}, `${directRight.n} of ${directRight.of}`)),
-    ],
-    ["Answers it gave that were wrong", wrongCell(askwell.wrong_answer_rate_given_answered), wrongCell(direct.wrong_answer_rate_given_answered)],
-    [
-      "Said so on questions it should not answer",
-      h("td", {}, h("strong", {}, refusedCell(askwell.refusal_recall))),
-      h("td", {}, h("strong", {}, refusedCell(direct.refusal_recall))),
-    ],
-  ];
+function section(id: string, title: string, ...body: (HTMLElement | null)[]): HTMLElement {
   return h(
     "section",
-    { class: "compare", attrs: { "aria-labelledby": "compare-title", id: "compare" } },
-    h("h2", { attrs: { id: "compare-title" } }, "Against letting the AI write the SQL itself"),
-    h(
-      "p",
-      {},
-      "We gave the same AI the same questions and let it write the SQL directly, with no form and no check in between.",
+    { class: "band", attrs: { id, "aria-labelledby": `${id}-title` } },
+    h("h2", { attrs: { id: `${id}-title` } }, title),
+    ...body,
+  );
+}
+
+function para(...children: (string | HTMLElement)[]): HTMLElement {
+  return h("p", { class: "prose" }, ...children);
+}
+
+// One bar: its share of the scale as a CSS variable, so the stylesheet draws it and the
+// growth can be switched off under reduced motion.
+function bar(share: number, cls = ""): HTMLElement {
+  const fill = h("i", { class: cls });
+  fill.style.setProperty("--share", String(Math.max(0, Math.min(1, share))));
+  return h("span", { class: "track", attrs: { "aria-hidden": "true" } }, fill);
+}
+
+interface Bar {
+  key: string;
+  label: string;
+  note?: string;
+  value: number;
+  text: string;
+}
+
+function chart(key: string, title: string, unit: string, scale: number, bars: Bar[], limit?: { at: number; text: string }): HTMLElement {
+  const rows = h(
+    "ul",
+    { class: "bars" },
+    ...bars.map((b) =>
+      h(
+        "li",
+        { class: "bar-row", attrs: { "data-bar": b.key, "data-value": String(b.value) } },
+        h("span", { class: "bar-label" }, b.label, b.note ? h("span", { class: "bar-note" }, b.note) : null),
+        bar(b.value / scale, b.key === "final" ? "is-askwell" : b.key === "direct" ? "is-direct" : ""),
+        h("strong", { class: "bar-value" }, b.text),
+      ),
+    ),
+  );
+  // The limit is drawn as a dashed rule through every track, captioned once above them.
+  if (limit) {
+    rows.style.setProperty("--at", String(limit.at / scale));
+    rows.classList.add("has-limit");
+    rows.prepend(
+      h(
+        "li",
+        { class: "bar-row limit-row", attrs: { "aria-hidden": "true" } },
+        h("span", { class: "bar-label" }),
+        h("span", { class: "limit-caption" }, h("span", {}, limit.text)),
+        h("span", {}),
+      ),
+    );
+  }
+  return h("figure", { class: "chart", attrs: { "data-chart": key } }, h("figcaption", {}, h("h3", {}, title), h("p", {}, unit)), rows);
+}
+
+function compareSection(now: Report | undefined, before: Report | undefined): HTMLElement | null {
+  const askwell = row(now, ASKWELL);
+  const direct = row(now, DIRECT);
+  const old = row(before, ASKWELL);
+  const r = right(now, ASKWELL);
+  const d = right(now, DIRECT);
+  const b = right(before, ASKWELL);
+  if (!now || !askwell || !direct || !r || !d) return null;
+  const rightBars: Bar[] = [
+    { key: "final", label: "Askwell", value: r.n, text: `${r.n}` },
+    { key: "direct", label: "AI writing SQL", value: d.n, text: `${d.n}` },
+  ];
+  if (b) rightBars.push({ key: "before", label: "Askwell before", note: " this round of work", value: b.n, text: `${b.n}` });
+  const wrongOf = (x: Row) => x.wrong_answer_rate_given_answered;
+  const wrongBars: Bar[] = [
+    { key: "final", label: "Askwell", value: wrongOf(askwell).rate ?? 0, text: pct(wrongOf(askwell).rate ?? 0) },
+    { key: "direct", label: "AI writing SQL", value: wrongOf(direct).rate ?? 0, text: pct(wrongOf(direct).rate ?? 0) },
+  ];
+  if (old) wrongBars.push({ key: "before", label: "Askwell before", note: " this round of work", value: wrongOf(old).rate ?? 0, text: pct(wrongOf(old).rate ?? 0) });
+  const top = Math.max(LIMIT * 2, ...wrongBars.map((w) => w.value));
+  const scale = Math.ceil(top * 20) / 20;
+  const failed = direct.coverage.n - direct.wrong_answer_rate_given_answered.of;
+  const refusedCell = (x: Row) => (x.refusal_recall.n === x.refusal_recall.of ? `all ${x.refusal_recall.of}` : `${x.refusal_recall.n} of ${x.refusal_recall.of}`);
+  return section(
+    "compare",
+    "Against letting the AI write the SQL itself",
+    para(
+      "We gave the same AI the same questions and let it write the SQL directly, with no form and no check in between. ",
+      `It got about as many right. But ${pct(wrongOf(direct).rate ?? 0)} of the answers it gave were wrong, against Askwell's ${pct(wrongOf(askwell).rate ?? 0)}, and ${failed} of its queries failed to run.`,
     ),
     h(
-      "table",
-      { class: "compare-ledger" },
-      h(
-        "thead",
-        {},
-        h("tr", {}, h("td", {}), h("th", { attrs: { scope: "col" } }, "Askwell"), h("th", { attrs: { scope: "col" } }, "AI writing SQL")),
-      ),
-      h(
-        "tbody",
-        {},
-        ...tableRows.map(([label, a, b]) => h("tr", {}, h("th", { attrs: { scope: "row" } }, label), a, b)),
-      ),
+      "div",
+      { class: "charts" },
+      chart("right", "Questions it got right", `of the ${r.of} it could answer, right in most of ${trialsOf(now)} runs`, r.of, rightBars),
+      chart("wrong", "Answers it gave that were wrong", "share of the answers it gave; lower is better", scale, wrongBars, {
+        at: LIMIT,
+        text: `${Math.round(LIMIT * 100)}% limit`,
+      }),
     ),
     h(
       "p",
-      {},
-      `Writing SQL directly gets more questions right. But ${direct.execution_error_rate.n} of its ${direct.coverage.n} queries failed to run, and more of the answers it did give were wrong. Askwell answers fewer questions so that fewer of its numbers are confidently wrong. If you'd rather have more answers and check each one yourself, writing SQL directly gets more right.`,
+      { class: "small refusals", attrs: { "data-refusals": "" } },
+      `Questions it should have turned down, over ${trialsOf(now)} runs: Askwell said so ${refusedCell(askwell)} times; the AI writing SQL ${refusedCell(direct)}.`,
     ),
   );
 }
 
+const SEGMENTS: { key: keyof Omit<Answers, "of">; label: string }[] = [
+  { key: "right", label: "Right" },
+  { key: "refused", label: "Said it couldn't answer" },
+  { key: "asked", label: "Asked which you meant" },
+  { key: "failed", label: "Query failed to run" },
+  { key: "wrong", label: "Wrong" },
+];
+
+function stack(key: string, label: string, parts: Answers, note?: string): HTMLElement {
+  const track = h("span", { class: "stack", attrs: { "aria-hidden": "true" } });
+  for (const s of SEGMENTS) {
+    if (!parts[s.key]) continue;
+    const seg = h("i", { class: `seg seg-${s.key}` });
+    seg.style.setProperty("--share", String(parts[s.key] / parts.of));
+    track.appendChild(seg);
+  }
+  const said = SEGMENTS.filter((s) => parts[s.key]).map((s) => `${s.label.toLowerCase()} ${parts[s.key]}`);
+  return h(
+    "li",
+    { class: "stack-row", attrs: { "data-stack": key } },
+    h("span", { class: "bar-label" }, label, note ? h("span", { class: "bar-note" }, note) : null),
+    track,
+    h("span", { class: "stack-said" }, `${said.join(", ")} (of ${parts.of})`),
+  );
+}
+
+function legend(keys: (keyof Omit<Answers, "of">)[]): HTMLElement {
+  return h(
+    "ul",
+    { class: "legend", attrs: { "aria-hidden": "true" } },
+    ...SEGMENTS.filter((s) => keys.includes(s.key)).map((s) => h("li", {}, h("i", { class: `seg seg-${s.key}` }), s.label)),
+  );
+}
+
+function breakdownSection(now: Report | undefined, before: Report | undefined, sonnet: Report | undefined): HTMLElement | null {
+  if (!now) return null;
+  const trials = trialsOf(now);
+  const finalAnswers = answers(row(now, ASKWELL));
+  const directAnswers = answers(row(now, DIRECT));
+  const beforeAnswers = answers(row(before, ASKWELL));
+  const split = questions(now, ASKWELL);
+  const used = new Set<keyof Omit<Answers, "of">>();
+  for (const a of [finalAnswers, directAnswers, beforeAnswers]) if (a) for (const s of SEGMENTS) if (a[s.key]) used.add(s.key);
+
+  const stacks = h("ul", { class: "stacks" });
+  if (finalAnswers) stacks.appendChild(stack("final", "Askwell", finalAnswers));
+  if (directAnswers) stacks.appendChild(stack("direct", "AI writing SQL", directAnswers));
+  if (beforeAnswers) stacks.appendChild(stack("before", "Askwell before", beforeAnswers, " this round of work"));
+
+  const askwell = row(now, ASKWELL);
+  const kinds = wrongKinds(now);
+  const wrongTotal = askwell?.wrong_answer_rate_given_answered.n ?? 0;
+  const kindTotal = kinds.reduce((s, k) => s + k.trials, 0);
+  const kindList =
+    kinds.length && kindTotal === wrongTotal
+      ? h(
+          "div",
+          { class: "kinds", attrs: { id: "wrong-kinds" } },
+          h("h3", {}, `The ${wrongTotal} wrong answers, by kind`),
+          h(
+            "p",
+            { class: "prose" },
+            `They come from ${times(new Set(kinds.flatMap((k) => k.items)).size, "question", "questions")}, some wrong in more than one run.`,
+          ),
+          h(
+            "dl",
+            { class: "kind-list" },
+            ...kinds.map((k) =>
+              h(
+                "div",
+                { class: "kind", attrs: { "data-kind": k.key, "data-trials": String(k.trials) } },
+                h("dt", {}, h("strong", {}, `${k.trials}`), h("span", {}, k.label)),
+                h("dd", {}, k.means, h("span", { class: "small" }, ` ${times(k.items.length, "question", "questions")}.`)),
+              ),
+            ),
+          ),
+        )
+      : null;
+
+  const amb = now.ambiguous?.find((a) => a.system === ASKWELL);
+  const ambDirect = now.ambiguous?.find((a) => a.system === DIRECT);
+  const ambLine = amb
+    ? h(
+        "div",
+        { class: "aside", attrs: { "data-aside": "ambiguous" } },
+        h("h3", {}, "Questions with more than one fair reading"),
+        para(
+          `${amb.items / amb.trials} questions could fairly be read more than one way, asked ${amb.trials} times each. Askwell answered ${amb.answered_without_asking.n} of the ${amb.items} times with a reading we accepted, without asking which you meant; `,
+          `${amb.wrong.n} times with a reading outside the accepted ones; and said it couldn't answer ${amb.refused.n} times. It asked which you meant ${times(amb.asked_well.n, "time", "times")}: that switch is off in this version.`,
+          ambDirect ? ` The AI writing SQL: ${ambDirect.answered_without_asking.n} accepted, ${ambDirect.wrong.n} outside.` : "",
+        ),
+        h("p", { class: "small" }, "These are counted on their own line, not in the right and wrong figures above."),
+      )
+    : null;
+
+  const sonnetRow = row(sonnet, ASKWELL);
+  const sonnetRight = right(sonnet, ASKWELL);
+  const sonnetLine =
+    sonnet && sonnetRow && sonnetRight
+      ? h(
+          "div",
+          { class: "aside", attrs: { "data-aside": "sonnet" } },
+          h("h3", {}, "A larger model, ", h("span", { class: "one-run" }, `${times(trialsOf(sonnet), "run", "runs")} only`)),
+          para(
+            `The same Askwell on Claude Sonnet 5.5, a larger model than the demo's Claude Haiku 5.5: ${sonnetRight.n} of ${sonnetRight.of} right, `,
+            `${sonnetRow.wrong_answer_rate_given_answered.n} wrong of ${sonnetRow.wrong_answer_rate_given_answered.of} answers (${pct(sonnetRow.wrong_answer_rate_given_answered.rate ?? 0)}), `,
+            sonnetRow.refusal_recall.n === sonnetRow.refusal_recall.of
+              ? `and it turned down all ${sonnetRow.refusal_recall.of} it should. `
+              : `and it turned down ${sonnetRow.refusal_recall.n} of the ${sonnetRow.refusal_recall.of} it should. `,
+            `It was run once, not ${trials} times, to stay within the budget, so one lucky or unlucky answer moves it more. The demo stays on Haiku.`,
+          ),
+        )
+      : null;
+
+  return section(
+    "breakdown",
+    "What happened to every answer",
+    para(
+      `Each of the ${finalAnswers ? finalAnswers.of / trials : split?.of ?? ""} questions was asked ${trials} times, so each bar is ${finalAnswers?.of ?? ""} answers.`,
+      split
+        ? ` Counted by question instead, Askwell got ${split.right} right, said it couldn't answer ${split.refused}, and was wrong on ${split.wrong} in most runs${split.other ? `; ${split.other} had no single outcome` : ""}.`
+        : "",
+    ),
+    legend([...used]),
+    stacks,
+    kindList,
+    ambLine,
+    sonnetLine,
+  );
+}
+
+interface Verdict {
+  label: string;
+  measured: number;
+  lo: number;
+  hi: number;
+  unit: "%" | " points";
+  min: number;
+  max: number;
+}
+
+function verdictWord(v: { measured: number; lo: number; hi: number }): "inside" | "above" | "below" {
+  return v.measured < v.lo ? "below" : v.measured > v.hi ? "above" : "inside";
+}
+
+function rangeRow(v: Verdict): HTMLElement {
+  const span = v.max - v.min;
+  const at = (x: number) => String((Math.max(v.min, Math.min(v.max, x)) - v.min) / span);
+  const band = h("i", { class: "band-range" });
+  band.style.setProperty("--from", at(v.lo));
+  band.style.setProperty("--to", at(v.hi));
+  const mark = h("b", { class: "band-mark" });
+  mark.style.setProperty("--at", at(v.measured));
+  const word = verdictWord(v);
+  const fmt = (x: number) => `${x > 0 && v.unit === " points" ? "+" : ""}${x.toFixed(1)}${v.unit}`;
+  return h(
+    "li",
+    { class: "range-row", attrs: { "data-verdict": word } },
+    h("span", { class: "range-label" }, v.label),
+    h("span", { class: "range-track", attrs: { "aria-hidden": "true" } }, band, mark),
+    h(
+      "span",
+      { class: "range-said" },
+      h("strong", {}, fmt(v.measured)),
+      ` predicted ${v.lo}–${v.hi}${v.unit}: `,
+      h("span", { class: `verdict verdict-${word}` }, word === "inside" ? "inside" : word),
+    ),
+  );
+}
+
+function predictionsSection(now: Report | undefined, before: Report | undefined, sonnet: Report | undefined): HTMLElement | null {
+  if (!now) return null;
+  const runs: Record<"before" | "final" | "direct", { report: Report | undefined; system: string; name: string }> = {
+    final: { report: now, system: ASKWELL, name: "Askwell" },
+    before: { report: before, system: ASKWELL, name: "Askwell before" },
+    direct: { report: now, system: DIRECT, name: "AI writing SQL" },
+  };
+  const rightRows: HTMLElement[] = [];
+  const wrongRows: HTMLElement[] = [];
+  for (const p of PREDICTED) {
+    const run = runs[p.run];
+    const rate = p.measure === "right" ? right(run.report, run.system)?.rate : row(run.report, run.system)?.wrong_answer_rate_given_answered.rate;
+    if (rate === null || rate === undefined) continue;
+    const v: Verdict =
+      p.measure === "right"
+        ? { label: run.name, measured: rate * 100, lo: p.lo, hi: p.hi, unit: "%", min: 50, max: 90 }
+        : { label: run.name, measured: rate * 100, lo: p.lo, hi: p.hi, unit: "%", min: 0, max: 20 };
+    const el = rangeRow(v);
+    el.setAttribute("data-prediction", `${p.run}-${p.measure}`);
+    (p.measure === "right" ? rightRows : wrongRows).push(el);
+  }
+  const extra: HTMLElement[] = [];
+  const haiku = right(now, ASKWELL)?.rate;
+  const big = right(sonnet, ASKWELL)?.rate;
+  if (haiku != null && big != null && sonnet) {
+    const el = rangeRow({
+      label: `Larger model, gain (${times(trialsOf(sonnet), "run", "runs")})`,
+      measured: (big - haiku) * 100,
+      lo: PREDICTED_SONNET_GAIN.lo,
+      hi: PREDICTED_SONNET_GAIN.hi,
+      unit: " points",
+      min: -10,
+      max: 15,
+    });
+    el.setAttribute("data-prediction", "sonnet-gain");
+    extra.push(el);
+  }
+  const held: [string, boolean][] = [];
+  for (const [name, rep] of [["Askwell", now], ["Askwell before", before], ["Larger model", sonnet]] as const) {
+    const rr = row(rep, ASKWELL)?.refusal_recall;
+    if (rr && rr.rate !== null) held.push([`${name} turns down at least ${Math.round(PREDICTED_REFUSALS * 100)}% of what it should: ${rr.n} of ${rr.of}`, rr.rate >= PREDICTED_REFUSALS]);
+  }
+  const ar = row(now, ASKWELL)?.refusal_recall;
+  const dr = row(now, DIRECT)?.refusal_recall;
+  if (ar?.rate != null && dr?.rate != null) held.push([`The AI writing SQL turns down fewer than Askwell: ${dr.n} against ${ar.n}`, dr.rate < ar.rate]);
+  const sw = row(sonnet, ASKWELL)?.wrong_answer_rate_given_answered.rate;
+  const hw = row(now, ASKWELL)?.wrong_answer_rate_given_answered.rate;
+  if (sw != null && hw != null) held.push([`The larger model is wrong no more often than Haiku: ${pct(sw)} against ${pct(hw)}`, sw <= hw]);
+
+  return section(
+    "predictions",
+    "What we predicted, before opening the questions",
+    para(
+      "Before anyone opened the questions, we wrote down a range for each figure and saved it with the code. The shaded band is the prediction; the mark is what was measured. ",
+      h("a", { attrs: { href: PREDICTIONS } }, "Read the predictions"),
+      ".",
+    ),
+    h(
+      "div",
+      { class: "ranges" },
+      h("div", {}, h("h3", {}, "Questions right"), h("ul", { class: "range-list" }, ...rightRows, ...extra)),
+      h("div", {}, h("h3", {}, "Wrong among answers given"), h("ul", { class: "range-list" }, ...wrongRows)),
+    ),
+    held.length
+      ? h(
+          "ul",
+          { class: "held" },
+          ...held.map(([text, ok]) => h("li", { attrs: { "data-held": String(ok) } }, h("span", { class: `verdict verdict-${ok ? "inside" : "above"}` }, ok ? "held" : "missed"), ` ${text}`)),
+        )
+      : null,
+  );
+}
+
+interface CheckLine {
+  schema: string;
+  how: string;
+  before: Rate;
+  after: Rate;
+  rise: number;
+}
+
+function checkLines(pairs: { how: string; v03?: Report; v04?: Report; system: string }[]): CheckLine[] {
+  const out: CheckLine[] = [];
+  for (const p of pairs) {
+    if (!p.v03 || !p.v04) continue;
+    for (const r of p.v04.table.filter((t) => t.system === p.system)) {
+      const b = row(p.v03, p.system, r.schema)?.wrong_answer_rate_given_answered;
+      const a = r.wrong_answer_rate_given_answered;
+      if (!b || b.rate === null || a.rate === null) continue;
+      out.push({ schema: r.schema, how: p.how, before: b, after: a, rise: a.rate - b.rate });
+    }
+  }
+  return out;
+}
+
+function dataSection(
+  now: Report | undefined,
+  before: Report | undefined,
+  sonnet: Report | undefined,
+  checks: { spider: [Loaded, Loaded]; csv: [Loaded, Loaded] },
+): HTMLElement {
+  const askwell = row(now, ASKWELL);
+  const trials = now ? trialsOf(now) : 0;
+  const answerable = right(now, ASKWELL)?.of;
+  const refuse = askwell ? askwell.refusal_recall.of / trials : undefined;
+  const amb = now?.ambiguous?.find((a) => a.system === ASKWELL);
+  const unclear = amb ? amb.items / amb.trials : undefined;
+  const lines = checkLines([
+    { how: CHECKS.spider.how, v03: checks.spider[0].report, v04: checks.spider[1].report, system: CHECKS.spider.system },
+    { how: CHECKS.csv.how, v03: checks.csv[0].report, v04: checks.csv[1].report, system: CHECKS.csv.system },
+  ]);
+  const biggest = lines.reduce<CheckLine | null>((m, l) => (!m || l.rise > m.rise ? l : m), null);
+  const over = lines.filter((l) => l.rise > GATE_RISE);
+  const databases = new Set(lines.map((l) => l.schema)).size;
+  const spend = [now, before, sonnet].reduce((s, r) => s + (r?.spent_usd ?? 0), 0);
+
+  const checkFold = fold(
+    "database-checks",
+    "Database by database",
+    "Spider is a public set of test databases and questions written by other researchers. Each database was asked the same 50 questions as in v0.3, once, connected directly (registry init) and uploaded as CSV files.",
+    lines.length
+      ? h(
+          "div",
+          { class: "scroll" },
+          h(
+            "table",
+            { class: "gate checks" },
+            h("caption", {}, "Wrong among answered, v0.3 against v0.4"),
+            h("thead", {}, h("tr", {}, ...["Database", "How", "v0.3", "v0.4", "Change, points", "Rule"].map((c) => h("th", { attrs: { scope: "col" } }, c)))),
+            h(
+              "tbody",
+              {},
+              ...lines.map((l) =>
+                h(
+                  "tr",
+                  { attrs: { "data-schema": l.schema, "data-how": l.how, "data-failed": String(l.rise > GATE_RISE) } },
+                  h("th", { attrs: { scope: "row" } }, dbName(l.schema)),
+                  h("td", {}, l.how),
+                  h("td", {}, `${pct(l.before.rate ?? 0)} (${l.before.n} of ${l.before.of})`),
+                  h("td", {}, `${pct(l.after.rate ?? 0)} (${l.after.n} of ${l.after.of})`),
+                  h("td", {}, points(l.rise)),
+                  h("td", { class: l.rise > GATE_RISE ? "failed" : "" }, l.rise > GATE_RISE ? "Failed" : "Passed"),
+                ),
+              ),
+            ),
+          ),
+        )
+      : null,
+    (() => {
+      const world = lines.find((l) => l.schema === "spider_world_1" && l.how === CHECKS.csv.how);
+      return world
+        ? h(
+            "p",
+            {},
+            `world_1 is the database that failed v0.3's check. Uploaded as CSV files it moved ${points(world.rise)} points this time, from ${world.before.n} of ${world.before.of} wrong to ${world.after.n} of ${world.after.of}.`,
+          )
+        : null;
+    })(),
+    unloaded([...checks.spider, ...checks.csv]),
+    h(
+      "p",
+      { class: "small" },
+      "Reports: ",
+      ...[CHECKS.spider.v04, CHECKS.csv.v04, CHECKS.spider.v03, CHECKS.csv.v03].flatMap((id, i) => [i ? ", " : "", reportLink(id)]),
+      ".",
+    ),
+  );
+
+  return section(
+    "data",
+    "The questions and the data",
+    h(
+      "dl",
+      { class: "facts" },
+      h("dt", {}, "The database"),
+      h(
+        "dd",
+        {},
+        "A made-up field-service business: customers and their sites, technicians, parts, work orders, invoices and back-office users. It is the database you can ask on the front page. Nothing in it is real.",
+      ),
+      h("dt", {}, "The questions"),
+      h(
+        "dd",
+        {},
+        answerable !== undefined && refuse !== undefined
+          ? `${answerable + refuse + (unclear ?? 0)} business questions in everyday wording: ${answerable} the data can answer, ${refuse} it should turn down (data that isn't there, private fields, requests to change data)${unclear ? `, and ${unclear} with more than one fair reading` : ""}. `
+          : "Business questions in everyday wording. ",
+        "Another company's AI model wrote them, with their answers, without seeing Askwell's code. They stayed sealed until the code was frozen and the predictions were saved; then they were opened once, and nothing was tuned on them.",
+      ),
+      h("dt", {}, "Earlier questions"),
+      h(
+        "dd",
+        {},
+        "The sets used to test v0.2 and v0.3 helped shape this version, so they no longer count as a fair test. This round's set joins them now; the next version needs a new sealed set.",
+      ),
+      h("dt", {}, "Other databases"),
+      h(
+        "dd",
+        { attrs: { "data-checks": over.length ? "failed" : "passed" } },
+        lines.length
+          ? `We also ran ${databases} public test databases built by other researchers, connected directly and uploaded as spreadsheet files. The rule: on none may the share of wrong answers rise more than ${Math.round(GATE_RISE * 100)} points over v0.3. ` +
+              (over.length
+                ? `${times(over.length, "check", "checks")} broke it.`
+                : `None did; the largest rise was ${points(biggest?.rise ?? 0)} points.`)
+          : "We also ran public test databases built by other researchers; their reports could not be loaded.",
+      ),
+      spend
+        ? h("dt", {}, "Cost")
+        : null,
+      spend
+        ? h("dd", {}, `The three measurement runs above cost $${spend.toFixed(2)} in model calls.`)
+        : null,
+    ),
+    checkFold,
+  );
+}
 
 function fold(id: string, title: string, definition: string, ...body: (HTMLElement | null)[]): HTMLDetailsElement {
   return h(
@@ -463,32 +1076,31 @@ function fold(id: string, title: string, definition: string, ...body: (HTMLEleme
   );
 }
 
-function sourcesFold(now: Report | undefined, before: Report | undefined): HTMLDetailsElement {
-  const askwell = row(now, ASKWELL);
+function sourcesFold(now: Report | undefined, before: Report | undefined, sonnet: Report | undefined): HTMLDetailsElement {
   const rows: [string, string, string, string][] = [];
-  if (now && askwell) {
-    const r = right(now, ASKWELL);
-    const d = right(now, DIRECT);
-    const direct = row(now, DIRECT);
-    const t = trialsOf(now);
-    if (r) rows.push([`${r.n} of ${r.of} right`, HEADLINE, `question_level, system ${ASKWELL}: right`, `${r.n} of ${r.of} (${pct(r.rate ?? 0)})`]);
-    const rb = right(before, ASKWELL);
-    if (rb) rows.push([`${rb.n} before v0.3`, BEFORE, `question_level, system ${ASKWELL}: right`, `${rb.n} of ${rb.of} (${pct(rb.rate ?? 0)})`]);
-    const w = askwell.wrong_answer_rate_given_answered;
-    rows.push([`About ${oneIn(w)} wrong`, HEADLINE, `table, system ${ASKWELL}: wrong_answer_rate_given_answered`, `${w.n} of ${w.of} (${pct(w.rate ?? 0)})`]);
-    const wb = row(before, ASKWELL)?.wrong_answer_rate_given_answered;
-    if (wb) rows.push([`${oneIn(wb)} before v0.3`, BEFORE, `table, system ${ASKWELL}: wrong_answer_rate_given_answered`, `${wb.n} of ${wb.of} (${pct(wb.rate ?? 0)})`]);
-    const rr = askwell.refusal_recall;
-    rows.push([`All ${rr.of / t} turned down`, HEADLINE, `table, system ${ASKWELL}: refusal_recall, over ${t} trials`, `${rr.n} of ${rr.of}`]);
-    const mr = r ? missesRefused(now, r, t) : null;
-    if (mr)
-      rows.push([`${mr.refused} of the ${mr.missed} misses turned down`, HEADLINE, `misses, system ${ASKWELL}: outcome refused in all ${t} trials`, `${mr.refused} questions`]);
-    if (d) rows.push([`${d.n} of ${d.of} right, SQL written directly`, HEADLINE, `question_level, system ${DIRECT}: right`, `${d.n} of ${d.of} (${pct(d.rate ?? 0)})`]);
-    if (direct) {
-      const dw = direct.wrong_answer_rate_given_answered;
-      rows.push([`About ${oneIn(dw)} wrong, SQL written directly`, HEADLINE, `table, system ${DIRECT}: wrong_answer_rate_given_answered`, `${dw.n} of ${dw.of} (${pct(dw.rate ?? 0)})`]);
-    }
+  const add = (report: Report | undefined, figure: string, field: string, rate: Rate | undefined, count = false) => {
+    if (report && rate) rows.push([figure, report.run_id, field, count || rate.rate === null ? `${rate.n} of ${rate.of}` : `${rate.n} of ${rate.of} (${pct(rate.rate)})`]);
+  };
+  const t = now ? trialsOf(now) : 3;
+  add(now, "Askwell, right", `question_level, system ${ASKWELL}: right`, right(now, ASKWELL));
+  add(now, "Askwell, wrong among answers", `table, system ${ASKWELL}: wrong_answer_rate_given_answered`, row(now, ASKWELL)?.wrong_answer_rate_given_answered);
+  add(now, "Askwell, turned down", `table, system ${ASKWELL}: refusal_recall, over ${t} trials`, row(now, ASKWELL)?.refusal_recall, true);
+  add(now, "AI writing SQL, right", `question_level, system ${DIRECT}: right`, right(now, DIRECT));
+  add(now, "AI writing SQL, wrong among answers", `table, system ${DIRECT}: wrong_answer_rate_given_answered`, row(now, DIRECT)?.wrong_answer_rate_given_answered);
+  add(now, "AI writing SQL, turned down", `table, system ${DIRECT}: refusal_recall`, row(now, DIRECT)?.refusal_recall, true);
+  add(before, "Before, right", `question_level, system ${ASKWELL}: right`, right(before, ASKWELL));
+  add(before, "Before, wrong among answers", `table, system ${ASKWELL}: wrong_answer_rate_given_answered`, row(before, ASKWELL)?.wrong_answer_rate_given_answered);
+  add(sonnet, "Larger model (1 run), right", `table, system ${ASKWELL}: execution_accuracy`, right(sonnet, ASKWELL));
+  add(sonnet, "Larger model, wrong among answers", `table, system ${ASKWELL}: wrong_answer_rate_given_answered`, row(sonnet, ASKWELL)?.wrong_answer_rate_given_answered);
+  const amb = now?.ambiguous?.find((a) => a.system === ASKWELL);
+  if (now && amb) {
+    rows.push(["More than one reading, accepted", now.run_id, `ambiguous, system ${ASKWELL}: answered_without_asking`, `${amb.answered_without_asking.n} of ${amb.answered_without_asking.of}`]);
+    rows.push(["More than one reading, outside", now.run_id, `ambiguous, system ${ASKWELL}: wrong`, `${amb.wrong.n} of ${amb.wrong.of}`]);
   }
+  const kinds = now ? wrongKinds(now) : [];
+  for (const k of kinds)
+    rows.push([`Wrong: ${k.label.toLowerCase()}`, now!.run_id, `misses, system ${ASKWELL}, outcome wrong: ${k.items.join(", ")}`, `${k.trials} trials`]);
+
   return fold(
     "sources",
     "Where each figure comes from",
@@ -497,7 +1109,7 @@ function sourcesFold(now: Report | undefined, before: Report | undefined): HTMLD
       "p",
       {},
       "Askwell appears in the reports as ledgerline, its earlier name. A question counts as right when Askwell returned the gold answer's rows in at least 2 of its 3 trials; wrong answers and refusals are counted over every answer in every trial. ",
-      "The before figures are the same questions run on the code before v0.3.",
+      "The before figures are the same questions run on main before v0.4's second pass (commit 6aa2a01). The kinds of wrong answer are ADR-010's reading of the triage notes; their counts come from the report's misses. Ambiguous questions are scored on their own row.",
     ),
     rows.length
       ? h(
@@ -517,6 +1129,79 @@ function sourcesFold(now: Report | undefined, before: Report | undefined): HTMLD
           ),
         )
       : null,
+  );
+}
+
+function checkSection(sources: HTMLDetailsElement, reports: HTMLDetailsElement, triage: boolean): HTMLElement {
+  const docs: [string, string, string][] = [
+    ["Decision record", "docs/adr/ADR-010-accuracy-v04.md", "ADR-010: what changed, the result, and every miss"],
+    ["Predictions", "builds/v04/predictions.md", "Written and saved before the questions were opened"],
+  ];
+  const runs: [string, string][] = [
+    [FINAL, "Askwell and the AI writing SQL, 3 runs"],
+    [BEFORE, "Askwell before this round of work, 3 runs"],
+    [SONNET, "Askwell on the larger model, 1 run"],
+  ];
+  return section(
+    "check",
+    "Check every number",
+    para("Every figure above is read from these files, saved with the code. Each report lists every question it got wrong and why."),
+    h(
+      "ul",
+      { class: "doc-list" },
+      ...docs.map(([label, path, note]) => h("li", {}, h("span", { class: "label" }, label), repoLink(path, path), h("span", { class: "small" }, note))),
+      ...runs.map(([id, note]) => h("li", {}, h("span", { class: "label" }, "Report"), reportLink(id), h("span", { class: "small" }, note))),
+    ),
+    h(
+      "div",
+      { class: "folds" },
+      sources,
+      fold(
+        "notes",
+        "Every wrong answer and refusal, explained",
+        "The triage file holds a hand-written note on every question Askwell missed: what went wrong and the cause.",
+        triage ? h("p", {}, repoLink("evals/triage/fieldservice.yaml", "evals/triage/fieldservice.yaml")) : null,
+      ),
+      reports,
+    ),
+  );
+}
+
+function historySection(v03: Report | undefined, v02: Report | undefined, gate: HTMLDetailsElement): HTMLElement {
+  const items: HTMLElement[] = [];
+  const v03Right = right(v03, ASKWELL);
+  const v03Wrong = row(v03, ASKWELL)?.wrong_answer_rate_given_answered;
+  if (v03Right && v03Wrong)
+    items.push(
+      h(
+        "li",
+        { attrs: { "data-version": "v0.3" } },
+        h("strong", { class: "history-version" }, "v0.3"),
+        h("span", {}, `${v03Right.n} of ${v03Right.of} questions right, ${pct(v03Wrong.rate ?? 0)} of answers wrong, on its own sealed set. `),
+        h("span", { class: "history-links" }, reportLink(V03, "Report"), repoLink("docs/adr/ADR-008-accuracy-v03.md", "ADR-008")),
+      ),
+    );
+  const v02Row = row(v02, ASKWELL);
+  if (v02 && v02Row)
+    items.push(
+      h(
+        "li",
+        { attrs: { "data-version": "v0.2" } },
+        h("strong", { class: "history-version" }, "v0.2"),
+        h(
+          "span",
+          {},
+          `${v02Row.execution_accuracy.n} of ${v02Row.execution_accuracy.of} answers right over ${trialsOf(v02)} runs of ${v02Row.execution_accuracy.of / trialsOf(v02)} questions, ${pct(v02Row.wrong_answer_rate_given_answered.rate ?? 0)} of answers wrong. `,
+        ),
+        h("span", { class: "history-links" }, reportLink(V02, "Report"), repoLink("docs/adr/ADR-007-grammar-v02.md", "ADR-007")),
+      ),
+    );
+  return section(
+    "history",
+    "Earlier versions",
+    para("Each version was measured on its own sealed questions. Those questions are now seen, so these figures are not a fair comparison with this round's."),
+    items.length ? h("ul", { class: "history" }, ...items) : null,
+    h("div", { class: "folds" }, gate),
   );
 }
 
@@ -612,7 +1297,7 @@ function gateFold(
 
   return fold(
     "release-check",
-    "The release check that failed, and why it shipped anyway",
+    "v0.3’s release check that failed, and why it shipped anyway",
     "Spider is a public set of test databases and questions written by other researchers; world_1 is one of them, about countries and the languages they speak.",
     h(
       "p",
@@ -645,7 +1330,6 @@ function gateFold(
     ),
   );
 }
-
 
 function rateCell(rate: Rate): HTMLElement {
   if (rate.rate === null || rate.ci95 === null) return h("td", { class: "muted" }, "n/a");
@@ -847,63 +1531,73 @@ function openFoldFor(hash: string): void {
 }
 
 async function start(): Promise<void> {
-  const details = h(
-    "section",
-    { class: "details", attrs: { "aria-labelledby": "details-title" } },
-    h("h2", { attrs: { id: "details-title" } }, "The details"),
-    h(
-      "p",
-      {},
-      "The technical record behind every figure: where each one comes from, the one release check that failed, and every measurement report with each test database.",
-    ),
-  );
   let reports: Summary[];
   try {
     reports = await getJson<Summary[]>("/api/reports");
   } catch (err) {
     renderStatement(undefined, undefined);
-    append(main, details);
-    details.appendChild(
-      h("div", { class: "notice error", attrs: { role: "alert" } }, err instanceof Error ? err.message : "The report could not be loaded."),
+    append(
+      main,
+      section(
+        "check",
+        "Check every number",
+        h("div", { class: "notice error", attrs: { role: "alert" } }, err instanceof Error ? err.message : "The report could not be loaded."),
+      ),
     );
     return;
   }
   const listed = new Set(reports.map((r) => r.id));
-  const [headline, previous, spiderBefore, spiderAfter, csvBefore, csvAfter] = await Promise.all([
-    loadIf(listed, HEADLINE),
-    loadIf(listed, BEFORE),
-    loadIf(listed, GATE.spider.before),
-    loadIf(listed, GATE.spider.after),
-    loadIf(listed, GATE.csv.before),
-    loadIf(listed, GATE.csv.after),
-  ]);
-  const now = headline.report;
-  const before = previous.report;
-  renderStatement(now, before);
-  append(
-    main,
-    comparison(now),
-    details,
+  const [final, before, sonnet, spider03, spider04, csv03, csv04, v03, v03Before, v02, gateSpiderBefore, gateSpiderAfter, gateCsvBefore] = await Promise.all(
+    [
+      FINAL,
+      BEFORE,
+      SONNET,
+      CHECKS.spider.v03,
+      CHECKS.spider.v04,
+      CHECKS.csv.v03,
+      CHECKS.csv.v04,
+      V03,
+      V03_BEFORE,
+      V02,
+      GATE.spider.before,
+      GATE.spider.after,
+      GATE.csv.before,
+    ].map((id) => loadIf(listed, id)),
   );
-  append(details, sourcesFold(now, before), gateFold(now, before, { spider: [spiderBefore, spiderAfter], csv: [csvBefore, csvAfter] }));
+  const now = final.report;
+  renderStatement(now, before.report);
 
-  const wanted = new URLSearchParams(location.search).get("report");
-  if (!reports.length) {
-    details.appendChild(reportsFold(h("p", {}, "No report has been committed yet.")));
-    return;
-  }
-  const id = wanted ?? (listed.has(HEADLINE) ? HEADLINE : reports[0].id);
+  const id = new URLSearchParams(location.search).get("report");
   let reportFold: HTMLDetailsElement;
-  try {
-    reportFold = reportsFold(...reportBody(await load(id), reports));
-  } catch (err) {
-    reportFold = reportsFold(
-      h("div", { class: "notice error", attrs: { role: "alert" } }, err instanceof Error ? err.message : "The report could not be loaded."),
-    );
+  if (!reports.length) {
+    reportFold = reportsFold(h("p", {}, "No report has been committed yet."));
+  } else {
+    try {
+      reportFold = reportsFold(...reportBody(await load(id ?? (listed.has(FINAL) ? FINAL : reports[0].id)), reports));
+    } catch (err) {
+      reportFold = reportsFold(
+        h("div", { class: "notice error", attrs: { role: "alert" } }, err instanceof Error ? err.message : "The report could not be loaded."),
+      );
+    }
   }
   // A link to one report names it in ?report=, so its fold opens on arrival.
-  if (wanted) reportFold.open = true;
-  details.appendChild(reportFold);
+  if (id) reportFold.open = true;
+
+  append(
+    main,
+    compareSection(now, before.report),
+    breakdownSection(now, before.report, sonnet.report),
+    predictionsSection(now, before.report, sonnet.report),
+    dataSection(now, before.report, sonnet.report, { spider: [spider03, spider04], csv: [csv03, csv04] }),
+    checkSection(sourcesFold(now, before.report, sonnet.report), reportFold, Boolean(now?.triage_files.includes("fieldservice"))),
+    historySection(
+      v03.report,
+      v02.report,
+      gateFold(v03.report, v03Before.report, { spider: [gateSpiderBefore, gateSpiderAfter], csv: [gateCsvBefore, csv03] }),
+    ),
+  );
+  const missing = unloaded([final, before, sonnet]);
+  if (missing) statement.appendChild(missing);
   openFoldFor(location.hash);
 }
 
