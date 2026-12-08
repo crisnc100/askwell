@@ -1,16 +1,13 @@
 {
   "mode": "pr",
-  "purpose": "PR 6 of the v0.4 accuracy plan (the checkpoint): the eval records why the second pass did not answer, so lost answers can be explained, and the checkpoint decisions (no round two; freeze next).",
-  "mechanism": "askwell/bench/systems.py: for an ask that went to the second pass and did not answer, the eval record gets second_pass_reason (model_refused, fill_invalid, fills_disagreed, query_failed, budget_stopped), second_pass_fills (each fill: valid, refused, invalid, stopped, unknown) and second_pass_issue_codes; one reason wins in a fixed order when fills end differently. askwell/bench/report.py and report_schema.py (evals/report.schema.json regenerated): a 'Second pass: why it did not answer' section counts asks sent to the second pass, answered, and non-answers by reason per schema, system, model and gold file; miss lines show the first pass's refusal and the second pass's reason; the fields and section appear only when a second pass ran; old reports show the reason as unknown. In the eval, a run-level budget stop aborts the run before a record is written, so budget_stopped appears only with a per-ask budget. No change to what Askwell answers, refuses or logs.",
-  "decisions": "Record the reason in the eval detail only; the service already knew it. Rejected: answering when one fill is valid and the other refused (PR 3's one-fill run raised wrong answers to 6.6%). Rejected: round two of question types before the freeze (plan.md Checkpoint).",
-  "readers": "README Evaluation section and docs: people reading or rerunning Askwell's evaluation. Comments: the next maintainer of the bench code.",
+  "purpose": "PR 7 of the v0.4 accuracy plan: freeze and measure on the sealed v0.4 set, after the per-database Spider/CSV checks with the second pass on, with predictions written first. ADR-010 records predictions against results.",
+  "mechanism": "evals/gold/holdout-v04.jsonl is the opened sealed set (gold revision 10): 96 in-schema, 12 should-refuse, 12 out-of-schema, 10 ambiguous; evals/gold/manifest.py lists it in GOLD_FILES so its hash is checked; scripts/check_holdout.py lists it among the seen sets a new held-out set is compared against. Reports: evals/reports/v04-final-before (main 6aa2a01), v04-final-on (final, with the one-shot baseline in the same run), v04-final-sonnet (1 trial), v04-spider-new-on and v04-spider-csv-on. Results (ADR-010): before 58/96 right, 9.0% wrong among answered; final 71/96, 6.3% (above the 5% limit, published as measured per the pre-registered rule); one-shot 72/96, 16.4%, refusal recall 71/72; Sonnet 1 trial 69/96, 5.5%.",
+  "decisions": "Predictions committed before opening (builds/v04/predictions.md); scoring strict (right values in another layout count as wrong); published as measured above 5%; Sonnet ran 1 trial instead of 3 because of cost. Rejected: any tuning after opening.",
+  "readers": "README Results and Evaluation: people evaluating Askwell. Comments: maintainers of the gold manifest and holdout check.",
   "base": "origin/main",
   "docMap": [
-    {"behavior": "second-pass non-answer reasons in eval records and reports", "docs": ["README.md"]},
-    {"behavior": "the checkpoint and the PR 6 gate", "docs": ["README.md"]}
+    {"behavior": "the headline results now come from the sealed v0.4 set", "docs": ["README.md"]},
+    {"behavior": "holdout-v04 is a frozen gold file and a seen set", "docs": ["README.md", "evals/gold/README.md"]}
   ],
-  "untouchable": [
-    "builds/**", "PRODUCT.md", "docs/build-log.md", "docs/adr/**",
-    "evals/gold/**", "evals/reports/**", "evals/runs/**", "evals/recordings/**", "evals/triage/**", "evals/*.yaml", "evals/*.json"
-  ]
+  "untouchable": ["builds/**", "PRODUCT.md", "docs/build-log.md", "docs/adr/**", "evals/gold/*.jsonl", "evals/gold/MANIFEST.json", "evals/gold/CHANGELOG.md", "evals/reports/**", "evals/runs/**", "evals/recordings/**", "evals/triage/**", "evals/*.yaml", "evals/*.json"]
 }
