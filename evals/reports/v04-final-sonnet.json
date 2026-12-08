@@ -108,7 +108,7 @@
       "issue_codes": [],
       "item_id": "h4-006",
       "model": "anthropic:claude-sonnet-5-5",
-      "note": "Refused in every trial of v04-final-before (trial 3 cut off at max_tokens), v04-final-on (the second pass refused too) and v04-final-sonnet: it needs technicians with qualifying jobs in each of three months, a distinct count of months, shown with one count per month, which the intent cannot express.",
+      "note": "Refused in every trial of v04-final-before (trial 3 cut off at max_tokens), v04-final-on (the second pass refused too) and v04-final-sonnet. The first-pass form can express it with a conditional count per month; a hand-written intent of that shape returns the gold rows. The model did not find it.",
       "outcome": "refused",
       "refusal": "it needs technicians who have qualifying jobs in every one of several months (a set intersection / distinct count of months per technician) shown with per-month job counts, which the intent cannot express",
       "schema": "fieldservice",
@@ -119,7 +119,7 @@
       "second_pass_issue_codes": [],
       "second_pass_reason": "model_refused",
       "system": "ledgerline",
-      "tag": "grammar_gap",
+      "tag": "misread",
       "trial": 1
     },
     {
@@ -284,7 +284,7 @@
       "issue_codes": [],
       "item_id": "h4-048",
       "model": "anthropic:claude-sonnet-5-5",
-      "note": "Refused in every trial of v04-final-before, v04-final-on (the second pass refused too) and v04-final-sonnet: it puts a margin over parts used and a margin over the whole catalogue side by side, two row sets the intent cannot combine.",
+      "note": "Refused in every trial of v04-final-on (the second pass refused too) and v04-final-sonnet. The second-pass form can express it with a related total; a hand-written intent of that shape returns the gold rows. The model did not find it.",
       "outcome": "refused",
       "refusal": "The question needs two different bases in one result per category: one over units used on jobs completed in Q1 2026 (work_order_parts joined to work orders) and one over the whole parts catalogue with one unit of each part. These come from different entities and row sets, and a single intent cannot combine them in one grouped result. The metric-level where cannot filter on a different entity's rows while another metric ignores the join.",
       "schema": "fieldservice",
@@ -295,7 +295,7 @@
       "second_pass_issue_codes": [],
       "second_pass_reason": "model_refused",
       "system": "ledgerline",
-      "tag": "grammar_gap",
+      "tag": "misread",
       "trial": 1
     },
     {
@@ -324,7 +324,7 @@
       "issue_codes": [],
       "item_id": "h4-050",
       "model": "anthropic:claude-sonnet-5-5",
-      "note": "v04-final-on (Claude Haiku 5.5): trials 1 and 2 were cut off at max_tokens, trial 3 refused, and the second pass refused each time; v04-final-sonnet refused. It compares two per-job sums from two child tables, which the intent cannot combine.",
+      "note": "v04-final-on (Claude Haiku 5.5): trials 1 and 2 were cut off at max_tokens, trial 3 refused, and the second pass refused each time; v04-final-sonnet refused. The second-pass form can express it with two related totals; a hand-written intent of that shape returns the gold rows. The model did not find it.",
       "outcome": "refused",
       "refusal": "It needs each job's parts cost (sum of quantity times unit cost) compared with that same job's invoice total, which means two different aggregates per work order from separate tables, then a comparison between them. The intent cannot filter on a comparison of two per-group aggregates, nor combine aggregates over parts lines and invoices in one row list.",
       "schema": "fieldservice",
@@ -335,7 +335,7 @@
       "second_pass_issue_codes": [],
       "second_pass_reason": "model_refused",
       "system": "ledgerline",
-      "tag": "grammar_gap",
+      "tag": "misread",
       "trial": 1
     },
     {

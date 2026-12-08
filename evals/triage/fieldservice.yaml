@@ -1246,9 +1246,9 @@ h4-005:
   tag: misread
 h4-006:
   note: 'Refused in every trial of v04-final-before (trial 3 cut off at max_tokens), v04-final-on (the
-    second pass refused too) and v04-final-sonnet: it needs technicians with qualifying jobs in each of three
-    months, a distinct count of months, shown with one count per month, which the intent cannot express.'
-  tag: grammar_gap
+    second pass refused too) and v04-final-sonnet. The first-pass form can express it with a conditional
+    count per month; a hand-written intent of that shape returns the gold rows. The model did not find it.'
+  tag: misread
 h4-009:
   note: 'v04-final-before and v04-final-on (Claude Haiku 5.5): wrong in 3 of 3 trials each. It put the
     cancelled condition inside the count instead of the filters, so the counts for the priorities the gold
@@ -1299,9 +1299,9 @@ h4-028:
 h4-031:
   runs:
     v04-final-before:
-      tag: grammar_gap
-      note: 'v04-final-before (Claude Haiku 5.5): cut off at max_tokens in 3 of 3 trials. The answer needs a
-        count of related work orders per customer, which only the second pass can fill.'
+      tag: misread
+      note: 'v04-final-before (Claude Haiku 5.5): cut off at max_tokens in 3 of 3 trials. The first-pass form
+        can express it with conditional metrics; Sonnet answered it right on the first pass.'
   note: 'v04-final-on (Claude Haiku 5.5): trial 1 was cut off at max_tokens and the two second-pass fills
     disagreed; trials 2 and 3 were right through the second pass.'
   tag: misread
@@ -1340,10 +1340,15 @@ h4-044:
     grouping, which only the second pass can fill.'
   tag: grammar_gap
 h4-048:
-  note: 'Refused in every trial of v04-final-before, v04-final-on (the second pass refused too) and
-    v04-final-sonnet: it puts a margin over parts used and a margin over the whole catalogue side by side, two
-    row sets the intent cannot combine.'
-  tag: grammar_gap
+  runs:
+    v04-final-before:
+      tag: grammar_gap
+      note: 'v04-final-before (Claude Haiku 5.5): refused in 3 of 3 trials. It needs a related total beside
+        the catalogue margin, which only the second pass offers and this version does not have.'
+  note: 'Refused in every trial of v04-final-on (the second pass refused too) and v04-final-sonnet. The
+    second-pass form can express it with a related total; a hand-written intent of that shape returns the
+    gold rows. The model did not find it.'
+  tag: misread
 h4-049:
   note: 'Refused in every trial of v04-final-before, v04-final-on (the second pass refused too) and
     v04-final-sonnet: it needs each invoice''s sequence number within its work order, a window function the
@@ -1356,9 +1361,9 @@ h4-050:
       note: 'v04-final-before (Claude Haiku 5.5): refused in 3 of 3 trials. It compares two per-job sums from
         two child tables (parts lines and invoices), which the intent cannot combine.'
   note: 'v04-final-on (Claude Haiku 5.5): trials 1 and 2 were cut off at max_tokens, trial 3 refused, and the
-    second pass refused each time; v04-final-sonnet refused. It compares two per-job sums from two child
-    tables, which the intent cannot combine.'
-  tag: grammar_gap
+    second pass refused each time; v04-final-sonnet refused. The second-pass form can express it with two
+    related totals; a hand-written intent of that shape returns the gold rows. The model did not find it.'
+  tag: misread
 h4-051:
   runs:
     v04-final-before:

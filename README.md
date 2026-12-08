@@ -65,26 +65,22 @@ fieldservice, sealed set, live Haiku 5.5, 3 trials, right in most:
 Askwell's 6.3% wrong is above the 5% limit, published as measured
 ([reports](evals/reports/v04-final-on.md)).
 
-Spider, wrong among answered, 1 trial ([registry init](evals/reports/v04-spider-new-on.md),
-[CSV upload](evals/reports/v04-spider-csv-on.md)):
-
-| Database | Registry init | CSV upload |
-|---|---|---|
-| cre_Doc_Template_Mgt | 0/50 | 1/46 |
-| student_transcripts_tracking | 10/38 | 11/39 |
-| tvshow | 5/47 | 3/34 |
-| world_1 | 6/43 | 5/28 |
+On untriaged Spider databases no wrong rate rose more than 5 points over v0.3
+([registry init](evals/reports/v04-spider-new-on.md), [CSV upload](evals/reports/v04-spider-csv-on.md)).
 
 *Held-out* questions came after the code froze; *seen* ones shaped it
 ([docs/failures/](docs/failures/README.md)). v0.4's set was opened once; v0.3's is now seen.
 
 ## Read more
 
-- [docs/product-brief.md](docs/product-brief.md): the problem and who it is for.
-- [docs/adr/](docs/adr/README.md): each decision, its prediction and the result.
-- [docs/build-log.md](docs/build-log.md): how v0.1 was built.
-- [evals/reports/](evals/reports/): the live runs and `sim-1`.
-- The sections below: each part in detail.
+- [docs/product-brief.md](docs/product-brief.md): the problem, who it is for, what it
+  does and does not do.
+- [docs/adr/](docs/adr/README.md): each design decision, with a prediction made before
+  the code and the measured result.
+- [docs/build-log.md](docs/build-log.md): how v0.1 was built, and what reviews caught.
+- [evals/reports/](evals/reports/): the live runs and `sim-1`, run earlier on
+  simulated answers.
+- The sections below: each part of the system in detail.
 
 ## Setup details
 
