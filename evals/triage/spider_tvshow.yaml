@@ -20,6 +20,11 @@ spider:616:
   note: 'Same as spider:615: right values, the gold keeps the rating as text. Before: Askwell right, CSV
     wrong.'
   tag: gold_issue
+spider:620:
+  runs:
+    v04-spider-new-on:
+      tag: misread
+      note: 'v04-spider-new-on: refused. The first pass refused; the second pass''s two fills were both valid but returned different rows, so it did not answer.'
 spider:623:
   note: 'Askwell right. CSV path refused: the channel column does not follow the <name>_id rule, so no
     link to the channel table is drawn from the files. Before: both refused.'

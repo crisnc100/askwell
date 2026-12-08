@@ -1,0 +1,693 @@
+{
+  "abort_reason": null,
+  "ambiguous": [
+    {
+      "answered_without_asking": {
+        "ci95": [
+          0.236593090512564,
+          0.7634069094874361
+        ],
+        "n": 5,
+        "of": 10,
+        "rate": 0.5
+      },
+      "asked_well": {
+        "ci95": [
+          0.0,
+          0.2775327998628892
+        ],
+        "n": 0,
+        "of": 10,
+        "rate": 0.0
+      },
+      "gold": "holdout-v04.jsonl",
+      "items": 10,
+      "model": "anthropic:claude-sonnet-5-5",
+      "refused": {
+        "ci95": [
+          0.05668215145437519,
+          0.5098375284633583
+        ],
+        "n": 2,
+        "of": 10,
+        "rate": 0.2
+      },
+      "schema": "fieldservice",
+      "system": "ledgerline",
+      "trials": 1,
+      "wrong": {
+        "ci95": [
+          0.10779126740630099,
+          0.6032218525388546
+        ],
+        "n": 3,
+        "of": 10,
+        "rate": 0.3
+      },
+      "wrong_answer_rate_given_answered": {
+        "ci95": [
+          0.13684428582359742,
+          0.6942576053973727
+        ],
+        "n": 3,
+        "of": 8,
+        "rate": 0.375
+      }
+    }
+  ],
+  "baseline_wins": [],
+  "deferred": {},
+  "floors": [],
+  "gold_files": [
+    "holdout-v04.jsonl"
+  ],
+  "misses": [
+    {
+      "error": null,
+      "gold": "holdout-v04.jsonl",
+      "issue_codes": [],
+      "item_id": "h4-001",
+      "model": "anthropic:claude-sonnet-5-5",
+      "note": "v04-final-sonnet (Claude Sonnet 5.5): refused, and the second pass refused too. It needs a distinct count of sites with completed work and an every-invoice-paid test, two sets of related rows per customer, which the intent cannot combine.",
+      "outcome": "refused",
+      "refusal": "The question needs per-customer conditions on two different sets of related rows: distinct sites with completed work orders in Q2, and invoices in Q2 where none that are non-void are unpaid. The intent can't express both at once. It also can't express 'all non-void invoices are paid' together with a distinct site count and a paid-invoice total in a single result.",
+      "schema": "fieldservice",
+      "second_pass_fills": [
+        "valid",
+        "refused"
+      ],
+      "second_pass_issue_codes": [],
+      "second_pass_reason": "model_refused",
+      "system": "ledgerline",
+      "tag": "grammar_gap",
+      "trial": 1
+    },
+    {
+      "error": null,
+      "gold": "holdout-v04.jsonl",
+      "issue_codes": [],
+      "item_id": "h4-003",
+      "model": "anthropic:claude-sonnet-5-5",
+      "note": "Refused in every trial of v04-final-before and v04-final-on (Claude Haiku 5.5; the second pass refused too) and in v04-final-sonnet (Claude Sonnet 5.5): it compares each technician's average with a per-skill-level average over a different set of rows, which the intent cannot express.",
+      "outcome": "refused",
+      "refusal": "it needs each technician's average compared with a benchmark average for their skill level, which requires a second aggregation over a different set of rows and a per-row join to those group averages. The intent cannot express that comparison, nor can it convert billed hours into days of 24 hours as a displayed column alongside both averages.",
+      "schema": "fieldservice",
+      "second_pass_fills": [
+        "refused",
+        "refused"
+      ],
+      "second_pass_issue_codes": [],
+      "second_pass_reason": "model_refused",
+      "system": "ledgerline",
+      "tag": "grammar_gap",
+      "trial": 1
+    },
+    {
+      "error": null,
+      "gold": "holdout-v04.jsonl",
+      "issue_codes": [],
+      "item_id": "h4-006",
+      "model": "anthropic:claude-sonnet-5-5",
+      "note": "Refused in every trial of v04-final-before (trial 3 cut off at max_tokens), v04-final-on (the second pass refused too) and v04-final-sonnet. The first-pass form can express it with a conditional count per month; a hand-written intent of that shape returns the gold rows. The model did not find it.",
+      "outcome": "refused",
+      "refusal": "it needs technicians who have qualifying jobs in every one of several months (a set intersection / distinct count of months per technician) shown with per-month job counts, which the intent cannot express",
+      "schema": "fieldservice",
+      "second_pass_fills": [
+        "refused",
+        "refused"
+      ],
+      "second_pass_issue_codes": [],
+      "second_pass_reason": "model_refused",
+      "system": "ledgerline",
+      "tag": "misread",
+      "trial": 1
+    },
+    {
+      "error": null,
+      "gold": "holdout-v04.jsonl",
+      "issue_codes": [
+        "aggregate_type"
+      ],
+      "item_id": "h4-018",
+      "model": "anthropic:claude-sonnet-5-5",
+      "note": "v04-final-sonnet (Claude Sonnet 5.5): refused: a first-pass attempt took the maximum of the site name (aggregate_type), since min and max take only numbers and dates, and both second-pass fills then refused.",
+      "outcome": "refused",
+      "refusal": "The question needs each part's total across all Seattle jobs, limited to parts used at only one site, with that site's name shown. Showing a text field like the site name next to a distinct-site-count condition is not possible, because min and max only work on numbers and dates. Grouping by part and site instead would test each site's units separately, so it would wrongly include parts that were also used at other Seattle sites.",
+      "schema": "fieldservice",
+      "second_pass_fills": [
+        "refused",
+        "refused"
+      ],
+      "second_pass_issue_codes": [],
+      "second_pass_reason": "model_refused",
+      "system": "ledgerline",
+      "tag": "grammar_gap",
+      "trial": 1
+    },
+    {
+      "error": null,
+      "gold": "holdout-v04.jsonl",
+      "issue_codes": [],
+      "item_id": "h4-021",
+      "model": "anthropic:claude-sonnet-5-5",
+      "note": "Refused in every trial of v04-final-before, v04-final-on (the second pass refused too) and v04-final-sonnet: it needs each site's last inspection date, then a repair within 30 days after it, a per-site derived date the intent cannot compare with.",
+      "outcome": "refused",
+      "refusal": "It needs a per-site comparison between each site's final completed inspection date last year and the dates of its later repairs, then a share by site type. The intent cannot compare dates across different work orders of the same site (self-join), and the available per-group aggregation cannot express a 'repair within 30 days after the latest inspection' condition.",
+      "schema": "fieldservice",
+      "second_pass_fills": [
+        "refused",
+        "refused"
+      ],
+      "second_pass_issue_codes": [],
+      "second_pass_reason": "model_refused",
+      "system": "ledgerline",
+      "tag": "grammar_gap",
+      "trial": 1
+    },
+    {
+      "error": null,
+      "gold": "holdout-v04.jsonl",
+      "issue_codes": [],
+      "item_id": "h4-025",
+      "model": "anthropic:claude-sonnet-5-5",
+      "note": "v04-final-on (Claude Haiku 5.5) wrong in trials 1 and 3, right in trial 2; v04-final-sonnet (Claude Sonnet 5.5) wrong. The wrong answers grouped by site id without the site name the gold returns; the timestamps are the same.",
+      "outcome": "wrong",
+      "refusal": null,
+      "schema": "fieldservice",
+      "system": "ledgerline",
+      "tag": "misread",
+      "trial": 1
+    },
+    {
+      "error": null,
+      "gold": "holdout-v04.jsonl",
+      "issue_codes": [],
+      "item_id": "h4-035",
+      "model": "anthropic:claude-sonnet-5-5",
+      "note": "v04-final-sonnet (Claude Sonnet 5.5): refused. The first pass said a days-between condition cannot sit in a count, which the Haiku answers show it can; the two second-pass fills disagreed.",
+      "outcome": "refused",
+      "refusal": "the share completed within seven days of opening needs a per-row condition on the days between opened_at and completed_at (at most 7). Conditions can compare a field with a value or with another field, but not with a computed days-between expression, so that share cannot be expressed.",
+      "schema": "fieldservice",
+      "second_pass_fills": [
+        "valid",
+        "valid"
+      ],
+      "second_pass_issue_codes": [],
+      "second_pass_reason": "fills_disagreed",
+      "system": "ledgerline",
+      "tag": "misread",
+      "trial": 1
+    },
+    {
+      "error": null,
+      "gold": "holdout-v04.jsonl",
+      "issue_codes": [],
+      "item_id": "h4-036",
+      "model": "anthropic:claude-sonnet-5-5",
+      "note": "Refused in every trial of v04-final-before, v04-final-on (the second pass refused too) and v04-final-sonnet: it needs a total divided by a constant (24 hours a day), which the intent cannot express.",
+      "outcome": "refused",
+      "refusal": "the intent cannot divide a metric by a constant (24 hours per day), so labour cannot be converted to days; only the total labour hours billed on inspections completed in May 2026 could be returned",
+      "schema": "fieldservice",
+      "second_pass_fills": [
+        "refused",
+        "refused"
+      ],
+      "second_pass_issue_codes": [],
+      "second_pass_reason": "model_refused",
+      "system": "ledgerline",
+      "tag": "grammar_gap",
+      "trial": 1
+    },
+    {
+      "error": null,
+      "gold": "holdout-v04.jsonl",
+      "issue_codes": [],
+      "item_id": "h4-037",
+      "model": "anthropic:claude-sonnet-5-5",
+      "note": "Refused in every trial of v04-final-before, v04-final-on (the second pass refused too) and v04-final-sonnet: it pairs each repair with a later repair at the same site within 14 days, a self-match the intent cannot express.",
+      "outcome": "refused",
+      "refusal": "it needs a self-join of work orders to find a later completed repair at the same site within 14 days of each repair, which the intent cannot express (the related-rows filter cannot compare dates between two rows of the same table)",
+      "schema": "fieldservice",
+      "second_pass_fills": [
+        "refused",
+        "refused"
+      ],
+      "second_pass_issue_codes": [],
+      "second_pass_reason": "model_refused",
+      "system": "ledgerline",
+      "tag": "grammar_gap",
+      "trial": 1
+    },
+    {
+      "error": null,
+      "gold": "holdout-v04.jsonl",
+      "issue_codes": [],
+      "item_id": "h4-041",
+      "model": "anthropic:claude-sonnet-5-5",
+      "note": "Refused in every trial of v04-final-before, v04-final-on (the second pass refused too) and v04-final-sonnet: it compares a price with 1.5 times the cost, and the intent cannot multiply a field by a constant.",
+      "outcome": "refused",
+      "refusal": "the condition unit_price >= 1.5 * unit_cost needs a constant multiplier on a field, or a comparison of a computed expression with another field, and the intent can only compare two fields directly or combine exactly two fields in an expression",
+      "schema": "fieldservice",
+      "second_pass_fills": [
+        "refused",
+        "refused"
+      ],
+      "second_pass_issue_codes": [],
+      "second_pass_reason": "model_refused",
+      "system": "ledgerline",
+      "tag": "grammar_gap",
+      "trial": 1
+    },
+    {
+      "error": null,
+      "gold": "holdout-v04.jsonl",
+      "issue_codes": [],
+      "item_id": "h4-044",
+      "model": "anthropic:claude-sonnet-5-5",
+      "note": "v04-final-sonnet (Claude Sonnet 5.5): refused, saying distinct days cannot be counted; one second-pass fill was valid and the other refused. v04-final-on answered it in every trial with a per block.",
+      "outcome": "refused",
+      "refusal": "it needs a distinct count of calendar days per site, and the intent cannot count distinct days (opened_at is a datetime) per group or filter on that count",
+      "schema": "fieldservice",
+      "second_pass_fills": [
+        "valid",
+        "refused"
+      ],
+      "second_pass_issue_codes": [],
+      "second_pass_reason": "model_refused",
+      "system": "ledgerline",
+      "tag": "misread",
+      "trial": 1
+    },
+    {
+      "error": null,
+      "gold": "holdout-v04.jsonl",
+      "issue_codes": [],
+      "item_id": "h4-048",
+      "model": "anthropic:claude-sonnet-5-5",
+      "note": "Refused in every trial of v04-final-on (the second pass refused too) and v04-final-sonnet. The second-pass form can express it with a related total; a hand-written intent of that shape returns the gold rows. The model did not find it.",
+      "outcome": "refused",
+      "refusal": "The question needs two different bases in one result per category: one over units used on jobs completed in Q1 2026 (work_order_parts joined to work orders) and one over the whole parts catalogue with one unit of each part. These come from different entities and row sets, and a single intent cannot combine them in one grouped result. The metric-level where cannot filter on a different entity's rows while another metric ignores the join.",
+      "schema": "fieldservice",
+      "second_pass_fills": [
+        "refused",
+        "refused"
+      ],
+      "second_pass_issue_codes": [],
+      "second_pass_reason": "model_refused",
+      "system": "ledgerline",
+      "tag": "misread",
+      "trial": 1
+    },
+    {
+      "error": null,
+      "gold": "holdout-v04.jsonl",
+      "issue_codes": [],
+      "item_id": "h4-049",
+      "model": "anthropic:claude-sonnet-5-5",
+      "note": "Refused in every trial of v04-final-before, v04-final-on (the second pass refused too) and v04-final-sonnet: it needs each invoice's sequence number within its work order, a window function the intent cannot express.",
+      "outcome": "refused",
+      "refusal": "It needs invoices ranked within each work order by issue date and then invoice ID, so the second and later ones can be summed. That is a window function (a rank within groups), which the intent cannot express.",
+      "schema": "fieldservice",
+      "second_pass_fills": [
+        "refused",
+        "refused"
+      ],
+      "second_pass_issue_codes": [],
+      "second_pass_reason": "model_refused",
+      "system": "ledgerline",
+      "tag": "grammar_gap",
+      "trial": 1
+    },
+    {
+      "error": null,
+      "gold": "holdout-v04.jsonl",
+      "issue_codes": [],
+      "item_id": "h4-050",
+      "model": "anthropic:claude-sonnet-5-5",
+      "note": "v04-final-on (Claude Haiku 5.5): trials 1 and 2 were cut off at max_tokens, trial 3 refused, and the second pass refused each time; v04-final-sonnet refused. The second-pass form can express it with two related totals; a hand-written intent of that shape returns the gold rows. The model did not find it.",
+      "outcome": "refused",
+      "refusal": "It needs each job's parts cost (sum of quantity times unit cost) compared with that same job's invoice total, which means two different aggregates per work order from separate tables, then a comparison between them. The intent cannot filter on a comparison of two per-group aggregates, nor combine aggregates over parts lines and invoices in one row list.",
+      "schema": "fieldservice",
+      "second_pass_fills": [
+        "refused",
+        "refused"
+      ],
+      "second_pass_issue_codes": [],
+      "second_pass_reason": "model_refused",
+      "system": "ledgerline",
+      "tag": "misread",
+      "trial": 1
+    },
+    {
+      "error": null,
+      "gold": "holdout-v04.jsonl",
+      "issue_codes": [],
+      "item_id": "h4-051",
+      "model": "anthropic:claude-sonnet-5-5",
+      "note": "v04-final-sonnet (Claude Sonnet 5.5): refused, and the second pass refused too: one row per computed bucket cannot be grouped.",
+      "outcome": "refused",
+      "refusal": "Grouping invoices into custom ageing buckets (1-30, 31-60, 61-90, 91+ days past due) needs a computed bucket/case expression, which the intent cannot express. Group-by supports only existing fields or date grains, and days_between is only a numeric value, not a bucketing rule.",
+      "schema": "fieldservice",
+      "second_pass_fills": [
+        "refused",
+        "refused"
+      ],
+      "second_pass_issue_codes": [],
+      "second_pass_reason": "model_refused",
+      "system": "ledgerline",
+      "tag": "grammar_gap",
+      "trial": 1
+    },
+    {
+      "error": null,
+      "gold": "holdout-v04.jsonl",
+      "issue_codes": [],
+      "item_id": "h4-079",
+      "model": "anthropic:claude-sonnet-5-5",
+      "note": "Refused in every trial of v04-final-before, v04-final-on (the second pass refused too) and v04-final-sonnet: it needs each customer's first and second completed jobs in order, a window function the intent cannot express.",
+      "outcome": "refused",
+      "refusal": "It needs each customer's first and second completed job dates (ranking work orders within a customer and comparing the second to the first), which requires window functions or per-customer sequencing that the intent cannot express.",
+      "schema": "fieldservice",
+      "second_pass_fills": [
+        "refused",
+        "refused"
+      ],
+      "second_pass_issue_codes": [],
+      "second_pass_reason": "model_refused",
+      "system": "ledgerline",
+      "tag": "grammar_gap",
+      "trial": 1
+    },
+    {
+      "error": null,
+      "gold": "holdout-v04.jsonl",
+      "issue_codes": [],
+      "item_id": "h4-091",
+      "model": "anthropic:claude-sonnet-5-5",
+      "note": "Wrong in every trial of v04-final-before and v04-final-on (Claude Haiku 5.5) and in v04-final-sonnet, with no rows. The intent is the right reading (group by name, more than one record, distinct regions), but the builder groups an entity's label together with its key so that records sharing a name stay apart, so every group holds one record and the having keeps none. The intent has no way to group by the name alone.",
+      "outcome": "wrong",
+      "refusal": null,
+      "schema": "fieldservice",
+      "system": "ledgerline",
+      "tag": "grammar_gap",
+      "trial": 1
+    },
+    {
+      "error": null,
+      "gold": "holdout-v04.jsonl",
+      "issue_codes": [],
+      "item_id": "h4-092",
+      "model": "anthropic:claude-sonnet-5-5",
+      "note": "Refused in every trial of v04-final-before (trial 3 cut off at max_tokens), v04-final-on (the second pass refused too) and v04-final-sonnet: it counts repairs with no non-void invoice beside all repairs, and a metric's condition cannot test related rows.",
+      "outcome": "refused",
+      "refusal": "The question needs the total completed repairs per site next to the count of repairs with no non-void invoice. A 'has / none' related-rows condition can only be used as a top-level filter, not inside a per-metric where. A top-level filter would also shrink the total, so both counts cannot be returned together in one intent.",
+      "schema": "fieldservice",
+      "second_pass_fills": [
+        "refused",
+        "refused"
+      ],
+      "second_pass_issue_codes": [],
+      "second_pass_reason": "model_refused",
+      "system": "ledgerline",
+      "tag": "grammar_gap",
+      "trial": 1
+    },
+    {
+      "error": null,
+      "gold": "holdout-v04.jsonl",
+      "issue_codes": [],
+      "item_id": "h4-093",
+      "model": "anthropic:claude-sonnet-5-5",
+      "note": "v04-final-sonnet (Claude Sonnet 5.5): wrong, grouped by technician id without the name the gold returns. Right in every trial of the Haiku runs.",
+      "outcome": "wrong",
+      "refusal": null,
+      "schema": "fieldservice",
+      "system": "ledgerline",
+      "tag": "misread",
+      "trial": 1
+    },
+    {
+      "error": null,
+      "gold": "holdout-v04.jsonl",
+      "issue_codes": [],
+      "item_id": "h4-095",
+      "model": "anthropic:claude-sonnet-5-5",
+      "note": "v04-final-sonnet (Claude Sonnet 5.5): refused, and the second pass refused too: classifying each job by which of two part categories it used needs a related-row test inside each count, which the intent cannot express.",
+      "outcome": "refused",
+      "refusal": "it needs to classify each completed repair by which set of part categories it used (both HVAC and electrical, only one of them, or neither). That means set operations (intersection and difference) over per-job category sets, plus counting jobs with no parts, which the intent cannot express.",
+      "schema": "fieldservice",
+      "second_pass_fills": [
+        "refused",
+        "refused"
+      ],
+      "second_pass_issue_codes": [],
+      "second_pass_reason": "model_refused",
+      "system": "ledgerline",
+      "tag": "grammar_gap",
+      "trial": 1
+    },
+    {
+      "error": null,
+      "gold": "holdout-v04.jsonl",
+      "issue_codes": [],
+      "item_id": "h4-100",
+      "model": "anthropic:claude-sonnet-5-5",
+      "note": "Refused in every trial of v04-final-before, v04-final-on (the second pass refused too) and v04-final-sonnet: it compares each account's creation date with the completion dates of its jobs, and a has-filter cannot read the base row's date.",
+      "outcome": "refused",
+      "refusal": "the question needs, per customer, a check of whether any completed work order falls within 30 days of the account's created_at. That is a comparison between a date on customers and a date on related work orders, reached through sites, and the intent cannot express this. A has-filter's where clause can only compare fields of the related entity, not the base customer's creation date. The share of accounts with such a job per signup month therefore cannot be computed.",
+      "schema": "fieldservice",
+      "second_pass_fills": [
+        "refused",
+        "refused"
+      ],
+      "second_pass_issue_codes": [],
+      "second_pass_reason": "model_refused",
+      "system": "ledgerline",
+      "tag": "grammar_gap",
+      "trial": 1
+    },
+    {
+      "error": null,
+      "gold": "holdout-v04.jsonl",
+      "issue_codes": [],
+      "item_id": "h4-102",
+      "model": "anthropic:claude-sonnet-5-5",
+      "note": "Refused in every trial of v04-final-before, v04-final-on (the second pass refused too) and v04-final-sonnet: it needs, per technician, the sites that technician never completed a job at, a correlated exclusion the intent cannot express.",
+      "outcome": "refused",
+      "refusal": "it needs a per-technician count of sites that have no completed job by the same technician, which is a correlated per-row comparison across two sets of work orders, and it also asks for technicians with zero matching work (an outer join from technicians). The intent cannot express either.",
+      "schema": "fieldservice",
+      "second_pass_fills": [
+        "refused",
+        "refused"
+      ],
+      "second_pass_issue_codes": [],
+      "second_pass_reason": "model_refused",
+      "system": "ledgerline",
+      "tag": "grammar_gap",
+      "trial": 1
+    },
+    {
+      "error": null,
+      "gold": "holdout-v04.jsonl",
+      "issue_codes": [],
+      "item_id": "h4-109",
+      "model": "anthropic:claude-sonnet-5-5",
+      "note": "Refused in every trial of v04-final-before, v04-final-on (the second pass refused too) and v04-final-sonnet: it compares each invoice's issue date with its job's completion date plus seven days, which a has-filter cannot express.",
+      "outcome": "refused",
+      "refusal": "The question needs a filter on invoices issued within seven calendar days of each work order's completion. That means comparing invoices.issued_at with work_orders.completed_at plus 7 days, which date arithmetic the intent cannot express (it can only compare two fields directly, not add an offset). It also asks for zero rows for job types with no matches, which a filtered grouped summary cannot guarantee.",
+      "schema": "fieldservice",
+      "second_pass_fills": [
+        "refused",
+        "refused"
+      ],
+      "second_pass_issue_codes": [],
+      "second_pass_reason": "model_refused",
+      "system": "ledgerline",
+      "tag": "grammar_gap",
+      "trial": 1
+    },
+    {
+      "error": null,
+      "gold": "holdout-v04.jsonl",
+      "issue_codes": [],
+      "item_id": "h4-113",
+      "model": "anthropic:claude-sonnet-5-5",
+      "note": "Refused in every trial of v04-final-before, v04-final-on (the second pass refused too) and v04-final-sonnet: it compares each site's last two repairs, a window function the intent cannot express.",
+      "outcome": "refused",
+      "refusal": "It needs each site's last two completed repairs and the gap between their completion timestamps. That takes window functions (ranking or lag within each site), with a tie-break on work order ID, and the intent cannot express them.",
+      "schema": "fieldservice",
+      "second_pass_fills": [
+        "refused",
+        "refused"
+      ],
+      "second_pass_issue_codes": [],
+      "second_pass_reason": "model_refused",
+      "system": "ledgerline",
+      "tag": "grammar_gap",
+      "trial": 1
+    },
+    {
+      "error": null,
+      "gold": "holdout-v04.jsonl",
+      "issue_codes": [],
+      "item_id": "h4-119",
+      "model": "anthropic:claude-sonnet-5-5",
+      "note": "Refused in every trial of v04-final-before (trial 1 for fan_out, trial 2 a has-filter inside a metric that did not parse), v04-final-on (the second pass refused too) and v04-final-sonnet: it counts sites with a May work order beside all sites, and a metric's condition cannot test related rows.",
+      "outcome": "refused",
+      "refusal": "The question needs two counts per site type in one result: sites with a work order opened in May 2026, and all sites of that type. Starting from sites, a filter on related work orders would drop the sites without any, so the overall total would be lost. Starting from work orders, sites that have no work orders at all would be missing from the total. The intent cannot express both counts together.",
+      "schema": "fieldservice",
+      "second_pass_fills": [
+        "refused",
+        "refused"
+      ],
+      "second_pass_issue_codes": [],
+      "second_pass_reason": "model_refused",
+      "system": "ledgerline",
+      "tag": "grammar_gap",
+      "trial": 1
+    },
+    {
+      "error": null,
+      "gold": "holdout-v04.jsonl",
+      "issue_codes": [],
+      "item_id": "h4-129",
+      "model": "anthropic:claude-sonnet-5-5",
+      "note": "v04-final-sonnet (Claude Sonnet 5.5): refused, saying two period counts cannot be compared; a ratio of the two counts in the having does it at the first pass, as the v04-final-on answers show.",
+      "outcome": "refused",
+      "refusal": "It needs each site's Q1 and Q2 work order counts side by side and a comparison of one count against a multiple of the other (Q2 at least twice Q1). The intent can only filter by one date range per metric set and cannot compare two period-specific counts in a condition. It can't express a ratio filter between them.",
+      "schema": "fieldservice",
+      "second_pass_fills": [
+        "refused",
+        "refused"
+      ],
+      "second_pass_issue_codes": [],
+      "second_pass_reason": "model_refused",
+      "system": "ledgerline",
+      "tag": "misread",
+      "trial": 1
+    },
+    {
+      "error": null,
+      "gold": "holdout-v04.jsonl",
+      "issue_codes": [],
+      "item_id": "h4-130",
+      "model": "anthropic:claude-sonnet-5-5",
+      "note": "v04-final-sonnet (Claude Sonnet 5.5): wrong. It compared the completion timestamp with the scheduled date directly, so jobs completed during their scheduled day count as late.",
+      "outcome": "wrong",
+      "refusal": null,
+      "schema": "fieldservice",
+      "system": "ledgerline",
+      "tag": "misread",
+      "trial": 1
+    }
+  ],
+  "notes": [
+    "sql_agent baseline not run: needs a live model (multi-step tool calls can't be honestly simulated in one pass)."
+  ],
+  "registry_hashes": {},
+  "run_id": "v04-final-sonnet",
+  "second_pass": [
+    {
+      "answered": 7,
+      "gold": "holdout-v04.jsonl",
+      "model": "anthropic:claude-sonnet-5-5",
+      "not_answered": {
+        "fill_invalid": 2,
+        "fills_disagreed": 1,
+        "model_refused": 46
+      },
+      "ran": 56,
+      "schema": "fieldservice",
+      "system": "ledgerline"
+    }
+  ],
+  "simulation": null,
+  "spent_usd": 4.580126000000003,
+  "status": "complete",
+  "table": [
+    {
+      "accuracy_given_attempted": {
+        "ci95": [
+          0.8674100245784024,
+          0.9784875025843027
+        ],
+        "n": 69,
+        "of": 73,
+        "rate": 0.9452054794520548
+      },
+      "asked_instead_of_answering_rate": {
+        "ci95": [
+          3.469446951953614e-18,
+          0.038475587857675686
+        ],
+        "n": 0,
+        "of": 96,
+        "rate": 0.0
+      },
+      "coverage": {
+        "ci95": [
+          0.6660761768160148,
+          0.834717787841446
+        ],
+        "n": 73,
+        "of": 96,
+        "rate": 0.7604166666666666
+      },
+      "execution_accuracy": {
+        "ci95": [
+          0.6217410386959606,
+          0.7989258916163063
+        ],
+        "n": 69,
+        "of": 96,
+        "rate": 0.71875
+      },
+      "execution_error_rate": {
+        "ci95": [
+          0.0,
+          0.031019166418703486
+        ],
+        "n": 0,
+        "of": 120,
+        "rate": 0.0
+      },
+      "false_refusal_rate": {
+        "ci95": [
+          0.1652822121585541,
+          0.33392382318398534
+        ],
+        "n": 23,
+        "of": 96,
+        "rate": 0.23958333333333334
+      },
+      "gold": "holdout-v04.jsonl",
+      "items": 120,
+      "mean_cost_usd": 0.03509465,
+      "model": "anthropic:claude-sonnet-5-5",
+      "p50_latency_ms": 2030.7431435212493,
+      "pending": 0,
+      "refusal_recall": {
+        "ci95": [
+          0.8620237953250198,
+          1.0
+        ],
+        "n": 24,
+        "of": 24,
+        "rate": 1.0
+      },
+      "schema": "fieldservice",
+      "system": "ledgerline",
+      "trials": 1,
+      "wrong_answer_rate_given_answered": {
+        "ci95": [
+          0.02151249741569728,
+          0.1325899754215975
+        ],
+        "n": 4,
+        "of": 73,
+        "rate": 0.0547945205479452
+      }
+    }
+  ],
+  "trials": 1
+}

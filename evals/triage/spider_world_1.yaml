@@ -146,6 +146,9 @@ spider:821:
   tag: gold_issue
 spider:788:
   runs:
+    v04-spider-csv-on:
+      tag: gold_issue
+      note: 'v04-spider-csv-on: wrong. Seven countries share the smallest population; comparing with the minimum returns all seven, where the gold''s single row is one of the tie.'
     v03-spider-new-gated:
       tag: gold_issue
       note: 'v03-spider-new-gated: wrong. Seven countries share the smallest population; comparing with the minimum returns all seven, where the gold''s single row is one of the tie. Right in v03-spider-new and before (a sorted list with a limit of one, which picks the gold''s row).'
