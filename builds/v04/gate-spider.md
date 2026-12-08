@@ -12,6 +12,6 @@ Wrong among answered, before → v0.3 → v0.4:
 | world_1 | 3/37 → 6/42 → 6/43 | 0/2 → 4/26 → 5/28 |
 
 - Against v0.3, every database stays within 5 points (largest rise: CSV student_transcripts +3.9, CSV world_1 +2.5): pass.
-- Against the 4014aa0 baseline, tvshow (+8.2), world_1 (+5.9) and CSV world_1 (+17.9) are over, the same three that failed in v0.3 and that Cristian accepted on 2026-11-15; none got worse.
+- Against the 4014aa0 baseline, tvshow (+8.2), world_1 (+5.9) and CSV world_1 (+17.9) are over, the same three that failed in v0.3 and that Cristian accepted on 2026-11-15. tvshow and world_1 improved slightly; CSV world_1 rose 2.5 points, from 4/26 to 5/28 wrong.
 - The second pass rarely answers here: 5 of 27 asks through registry init (3 right; the 2 wrong are gold issues already wrong in v0.3) and 5 of 58 as CSV (2 right, 3 wrong: spider:526 is new and triaged misread, 533 and 534 are gold issues).
 - New first-pass misses are run-to-run variation (spider:520, 574; CSV 520, 788, 821); 574 and 788 are triaged.

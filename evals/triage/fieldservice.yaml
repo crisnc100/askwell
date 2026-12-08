@@ -1268,9 +1268,9 @@ h4-018:
         and 2 also left out the completed-status filter.'
     v04-final-sonnet:
       tag: grammar_gap
-      note: 'v04-final-sonnet (Claude Sonnet 5.5): refused after a second-pass fill took the maximum of the
-        site name (aggregate_type). min and max take only numbers and dates, so the site name cannot sit
-        beside a one-site-per-part test.'
+      note: 'v04-final-sonnet (Claude Sonnet 5.5): refused: a first-pass attempt took the maximum of the site
+        name (aggregate_type), since min and max take only numbers and dates, and both second-pass fills
+        then refused.'
   note: 'v04-final-on (Claude Haiku 5.5): trial 1 was cut off at max_tokens and the second pass refused;
     trial 2 refused, saying a per block cannot sit beside a group_by; trial 3 was wrong with the same
     part-and-site grouping as v04-final-before, which drops the one-site condition.'
@@ -1386,7 +1386,7 @@ h4-052:
   tag: misread
 h4-054:
   note: 'v04-final-before (Claude Haiku 5.5): trials 1 and 2 were cut off at max_tokens; trial 3 was right
-    with a first-pass intent, as were every trial of the other runs.'
+    with a first-pass intent. The other runs were right in every trial.'
   tag: misread
 h4-055:
   note: 'v04-final-before (Claude Haiku 5.5): in trial 1 the first attempt was refused (fan_out,

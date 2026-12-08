@@ -130,7 +130,7 @@
       ],
       "item_id": "h4-018",
       "model": "anthropic:claude-sonnet-5-5",
-      "note": "v04-final-sonnet (Claude Sonnet 5.5): refused after a second-pass fill took the maximum of the site name (aggregate_type). min and max take only numbers and dates, so the site name cannot sit beside a one-site-per-part test.",
+      "note": "v04-final-sonnet (Claude Sonnet 5.5): refused: a first-pass attempt took the maximum of the site name (aggregate_type), since min and max take only numbers and dates, and both second-pass fills then refused.",
       "outcome": "refused",
       "refusal": "The question needs each part's total across all Seattle jobs, limited to parts used at only one site, with that site's name shown. Showing a text field like the site name next to a distinct-site-count condition is not possible, because min and max only work on numbers and dates. Grouping by part and site instead would test each site's units separately, so it would wrongly include parts that were also used at other Seattle sites.",
       "schema": "fieldservice",
