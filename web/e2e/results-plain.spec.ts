@@ -13,8 +13,8 @@ interface Rate {
   of: number;
   rate: number;
 }
-const now = read("v03-holdout");
-const before = read("v03-holdout-before");
+const now = read("v04-final-on");
+const before = read("v04-final-before");
 const askwell = (r: { table: { system: string }[] }) => r.table.find((t) => t.system === "ledgerline") as unknown as Record<string, Rate>;
 const direct = now.table.find((t: { system: string }) => t.system === "oneshot") as Record<string, Rate>;
 const right = (r: { question_level: { system: string; right: Rate }[] }, system: string) =>
@@ -30,37 +30,47 @@ test("the three plain answers render with the measured numbers", async ({ page }
 
   const rightLine = page.locator('.line[data-line="right"]');
   await expect(rightLine.locator(".figure strong")).toHaveText(`${rightNow.n} of ${rightNow.of}`);
-  await expect(rightLine).toContainText(`up from ${right(before, "ledgerline").n} before v0.3`);
+  await expect(rightLine).toContainText(`up from ${right(before, "ledgerline").n} before this round of work`);
   // A question is a miss when it was missed in 2 or more of its 3 trials; of those, the
-  // ones turned down in every trial.
+  // ones whose misses were mostly refusals.
   const outcomes = new Map<string, string[]>();
-  for (const m of now.misses as { item_id: string; outcome: string }[])
+  for (const m of (now.misses as { system?: string; item_id: string; outcome: string }[]).filter(
+    (m) => (m.system ?? "ledgerline") === "ledgerline",
+  ))
     outcomes.set(m.item_id, [...(outcomes.get(m.item_id) ?? []), m.outcome]);
   const missed = [...outcomes.values()].filter((o) => o.length >= 2);
   expect(missed.length).toBe(rightNow.of - rightNow.n);
-  const refusedAll = missed.filter((o) => o.length === 3 && o.every((x) => x === "refused")).length;
-  await expect(rightLine.locator(".means")).toContainText(`(${refusedAll} of the ${missed.length} misses)`);
-  await expect(rightLine.locator(".means")).toContainText("get the right answer");
+  const refusedMost = missed.filter((o) => o.filter((x) => x === "refused").length * 2 > o.length).length;
+  await expect(rightLine.locator(".means")).toContainText(
+    `Of the ${missed.length} it missed, it said it couldn't answer ${refusedMost}, rather than guess.`,
+  );
+  await expect(rightLine.locator(".means")).toContainText(
+    `letting the AI write the SQL itself (${right(now, "oneshot").n} of ${right(now, "oneshot").of})`,
+  );
 
   const wrongLine = page.locator('.line[data-line="wrong"]');
   await expect(wrongLine.locator(".figure strong")).toHaveText(`About ${oneIn(wrong)}`);
-  await expect(wrongLine).toContainText(`down from ${oneIn(askwell(before).wrong_answer_rate_given_answered)} before v0.3`);
+  await expect(wrongLine).toContainText(`down from ${oneIn(askwell(before).wrong_answer_rate_given_answered)} before`);
 
   const unsureLine = page.locator('.line[data-line="unsure"]');
   await expect(unsureLine.locator(".figure strong")).toHaveText(`All ${refused.of / now.trials}`);
   await expect(unsureLine).toContainText(`in all ${now.trials} runs`);
   await expect(unsureLine.locator(".means")).toContainText("private fields such as passwords");
 
-  const compare = page.locator(".compare-ledger");
-  await expect(compare).toContainText(`${right(now, "oneshot").n} of ${right(now, "oneshot").of}`);
-  await expect(compare).toContainText(`About ${oneIn(direct.wrong_answer_rate_given_answered)}`);
-  await expect(compare).toContainText(`(${(direct.wrong_answer_rate_given_answered.rate * 100).toFixed(1)}%)`);
+  await expect(wrongLine.locator(".means")).toContainText(`about ${oneIn(direct.wrong_answer_rate_given_answered)}`);
+  const compare = page.locator("#compare");
+  await expect(compare.locator('.chart[data-chart="right"] [data-bar="direct"] .bar-value')).toHaveText(
+    `${right(now, "oneshot").n}`,
+  );
+  await expect(compare.locator('.chart[data-chart="wrong"] [data-bar="direct"] .bar-value')).toHaveText(
+    `${(direct.wrong_answer_rate_given_answered.rate * 100).toFixed(1)}%`,
+  );
 });
 
 test("the folds start closed and open and close from the keyboard", async ({ page }) => {
   await page.goto("/results/");
   const folds = page.locator("details.fold");
-  await expect(folds).toHaveCount(3);
+  await expect(folds).toHaveCount(5);
   for (const fold of await folds.all()) {
     await expect(fold).not.toHaveAttribute("open", /.*/);
     const summary = fold.locator(":scope > summary");
@@ -109,7 +119,7 @@ test("no research term appears outside a fold", async ({ page }) => {
   ];
   await page.goto("/results/");
   await expect(page.locator(".line")).toHaveCount(3);
-  await expect(page.locator("details.fold")).toHaveCount(3);
+  await expect(page.locator("details.fold")).toHaveCount(5);
   const outside = await page.evaluate(() => {
     const copy = document.body.cloneNode(true) as HTMLElement;
     copy.querySelectorAll("script, details > :not(summary)").forEach((el) => el.remove());
