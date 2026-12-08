@@ -1,105 +1,12 @@
-{
-  "rows": [
-    {
-      "behavior": "holdout-v04 is a frozen gold file whose hash the manifest checks, and a seen set for later held-out checks",
-      "files": [
-        "evals/gold/manifest.py",
-        "scripts/check_holdout.py",
-        "evals/gold/holdout-v04.jsonl"
-      ],
-      "docs": [
-        {
-          "path": "evals/gold/README.md",
-          "claims": [
-            {
-              "claim": "holdout-v04.jsonl is in the frozen, hash-checked gold files",
-              "at": "evals/gold/manifest.py:34"
-            },
-            {
-              "claim": "check_holdout treats holdout-v04.jsonl as a seen set, beside fieldservice, holdout-v02 and holdout-v03",
-              "at": "scripts/check_holdout.py:46"
-            },
-            {
-              "claim": "the set is 130 items: 96 in_schema, 12 out_of_schema, 12 should_refuse, 10 ambiguous",
-              "at": "scripts/check_holdout.py:49"
-            },
-            {
-              "claim": "the set was frozen at gold revision 10 and opened once for ADR-010",
-              "at": "docs/adr/ADR-010-accuracy-v04.md:32"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "behavior": "the headline results are the sealed v0.4 runs",
-      "files": [
-        "evals/gold/manifest.py"
-      ],
-      "docs": [
-        {
-          "path": "README.md",
-          "claims": [
-            {
-              "claim": "Askwell final and one-shot: 71 and 72 of 96 right, wrong among answered 14/223 (6.3%) and 42/256 (16.4%), refusal recall 72/72 and 71/72",
-              "at": "evals/reports/v04-final-on.md:12"
-            },
-            {
-              "claim": "one-shot row of the same run",
-              "at": "evals/reports/v04-final-on.md:13"
-            },
-            {
-              "claim": "before the second pass: wrong among answered 17/188 (9.0%), refusal recall 72/72",
-              "at": "evals/reports/v04-final-before.md:12"
-            },
-            {
-              "claim": "right-in-most counts 71, 72 and 58 of 96 come from the ADR table",
-              "at": "docs/adr/ADR-010-accuracy-v04.md:41"
-            },
-            {
-              "claim": "Sonnet 5.5, 1 trial: 69/96 right, 4/73 wrong among answered, recall 24/24",
-              "at": "evals/reports/v04-final-sonnet.md:12"
-            },
-            {
-              "claim": "6.3% is above the 5% limit and published as measured",
-              "at": "docs/adr/ADR-010-accuracy-v04.md:52"
-            },
-            {
-              "claim": "the v0.4 set was written blind and opened once",
-              "at": "docs/adr/ADR-010-accuracy-v04.md:31"
-            },
-            {
-              "claim": "Spider registry init per database: 0/50, 10/38, 5/47, 6/43",
-              "at": "evals/reports/v04-spider-new-on.md:12"
-            },
-            {
-              "claim": "Spider CSV upload per database: 1/46, 11/39, 3/34, 5/28",
-              "at": "evals/reports/v04-spider-csv-on.md:12"
-            },
-            {
-              "claim": "the Spider per-database numbers are the v0.4 gate readings",
-              "at": "builds/v04/gate-spider.md:9"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "behavior": "the second pass's per-database Spider and CSV check is measured",
-      "files": [
-        "scripts/check_holdout.py"
-      ],
-      "docs": [
-        {
-          "path": "README.md",
-          "claims": [
-            {
-              "claim": "ADR-008's per-database rule is measured for the second pass, in Results",
-              "at": "builds/v04/gate-spider.md:14"
-            }
-          ]
-        }
-      ]
-    }
-  ]
-}
+{"rows":[
+{"behavior":"the Results page leads with the sealed v0.4 result and reads its numbers from the v04 reports","files":["web/results/index.html","web/src/results.css","web/src/results.ts"],"docs":[{"path":"README.md","claims":[
+{"claim":"the Results section describes the v0.4 sealed-set runs the page charts","at":"README.md:55"},
+{"claim":"the page's final run is the sealed v0.4 report v04-final-on","at":"web/src/results.ts:93"},
+{"claim":"the page's before and Sonnet runs are v04-final-before and v04-final-sonnet","at":"web/src/results.ts:94"},
+{"claim":"the Spider and CSV rows read the v04-spider-new-on and v04-spider-csv-on reports","at":"web/src/results.ts:100"},
+{"claim":"the page is served as /results/ and loads results.ts","at":"web/results/index.html:41"}]}]},
+{"behavior":"the cost calculator reads v04-final-on (held-out) and v04-pr6-seen-on (seen)","files":["web/src/value-source.ts"],"docs":[{"path":"README.md","claims":[
+{"claim":"model cost comes from the seen report v04-pr6-seen-on","at":"web/src/value-source.ts:7"},
+{"claim":"the answered share comes from the sealed report v04-final-on, with the seen report as the other end","at":"web/src/value-source.ts:8"},
+{"claim":"the calculator loads both reports","at":"web/src/value.ts:367"}]}]}
+]}
