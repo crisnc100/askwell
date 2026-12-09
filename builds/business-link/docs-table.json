@@ -1,0 +1,15 @@
+{
+  "rows": [
+    {
+      "behavior": "the footer links to Ortega Solutions",
+      "files": [
+        "web/index.html",
+        "web/results/index.html",
+        "web/try/index.html",
+        "web/value/index.html",
+        "web/src/tokens.css"
+      ],
+      "none": "a visible footer link; no doc describes the footer"
+    }
+  ]
+}
