@@ -125,6 +125,16 @@ output {
   text-decoration-thickness: 2px;
 }
 
+.sitefoot {
+  padding: 20px var(--gutter) 32px;
+  border-top: var(--rule);
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+}
+.sitefoot p {
+  margin: 0;
+}
+
 @media (max-width: 600px) {
   .topbar {
     row-gap: 10px;
